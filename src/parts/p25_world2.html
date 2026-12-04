@@ -117,7 +117,9 @@ function mountWorldTools() {
   if ((S.cat === "postava" || S.cat === "all") && entsBy("postava").length) b.push(`<button class="btn sm ghost" id="wtGal">${I.img}<span>${esc(tl("Galéria postáv"))}</span></button>`);
   if (Object.keys(S.ents).length > 1) b.push(`<button class="btn sm ghost" id="wtCmp">${I.layers}<span>${esc(tl("Porovnať"))}</span></button>`);
   if ((S.cat === "prud" || S.cat === "krajina" || S.cat === "all") && flows().length) b.push(`<button class="btn sm ghost" id="wtPortal">${I.pin}<span>${esc(tl("Hľadať miesto pre portál"))}</span></button>`);
+  if (S.cat === "rasa" && entsBy("rasa").length) b.push(`<button class="btn sm ghost" id="wtMvNar" title="${esc(tl("Rasy a národy sú teraz oddelené – presuň národy do vlastnej kategórie"))}">→ ${esc(tl("Presunúť do Národov"))}</button>`);
   box.innerHTML = b.join("");
+  $("#wtMvNar", box)?.addEventListener("click", openMoveToPeoples);
   $("#wtGal", box)?.addEventListener("click", () => openGallery());
   $("#wtCmp", box)?.addEventListener("click", () => openCompare(S.ent));
   $("#wtPortal", box)?.addEventListener("click", () => openPortalFinder(S.ents[S.ent]?.cat === "prud" ? S.ent : null));

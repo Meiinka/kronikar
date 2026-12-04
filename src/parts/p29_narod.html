@@ -1,0 +1,31 @@
+<script>
+/* ================= 1.39: races and peoples are two categories ================= */
+Object.assign(REL_SUGGEST, {
+  "postava>narod": ["patrí k", "je vyhnancom z", "vedie", "je miešancom", "nenávidí"], "narod>postava": ["prijal medzi seba", "uctieva", "prenasleduje", "vyhnal"],
+  "narod>krajina": ["obýva", "pochádza z", "vládne", "bol vyhnaný z", "putuje cez"], "krajina>narod": ["je domovom", "zotročuje", "toleruje"],
+  "narod>narod": ["je spojencom", "bojuje proti", "je odnožou", "obchoduje s", "pohŕda", "podmanil si"],
+  "narod>rasa": ["patrí k rase", "je zmesou", "sa odtrhol od"], "rasa>narod": ["tvorí", "je predkom"],
+  "narod>nabozenstvo": ["vyznáva", "zakazuje"], "narod>bozstvo": ["uctieva", "zavrhol"], "bozstvo>narod": ["vyvolilo si", "preklialo"],
+  "narod>magia": ["ovláda", "zakazuje", "bojí sa"], "narod>frakcia": ["tvorí", "bojuje proti"], "frakcia>narod": ["prenasleduje", "chráni"],
+  "narod>udalost": ["spôsobil", "prežil", "vznikol počas"], "udalost>narod": ["zdecimovala", "zjednotila"], "narod>pojem": ["používa", "nazýva tak"],
+});
+/* moving an entry to another category: values of fields the new category does not have become custom fields, so nothing is lost */
+function changeEntCat(e, cat) {
+  if (!e || e.cat === cat) return;
+  const keep = new Set(catFieldList(cat, true).map(l => l.fn)), from = CAT[e.cat], f = e.fields || {};
+  const kOld = (from?.fields || []).find(x => typeof x === "object" && x.key)?.n;
+  /* the kind of a race tells which race a people belongs to */
+  if (cat === "narod" && e.cat === "rasa" && kOld && (f[kOld] || "").trim() && !(f["Rasa / pôvod"] || "").trim()) { f["Rasa / pôvod"] = f[kOld]; delete f[kOld]; }
+  Object.keys(f).forEach(k => { if (keep.has(k) || !(String(f[k] || "").trim())) return; (e.custom = e.custom || []).push({ label: k, value: f[k] }); delete f[k]; });
+  e.fields = f; e.cat = cat; saveEnt(e.id);
+}
+function openMoveToPeoples() {
+  const list = entsBy("rasa"); if (!list.length) return;
+  const guess = e => /narod|národ|kmen|kmeň|lud|ľud|rise|ríš|kocovn|kočovn/.test(norm([e.name, e.summary, keyFieldOf(e)?.v].join(" ")));
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("Presunúť do Národov"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <p class="hint">${esc(tl("Rasy a národy sú teraz dve kategórie. Označ záznamy, ktoré sú národy (kmene, ríše, ľudia jednej krajiny), a presuň ich. Vyplnené polia, ktoré Národy nemajú, sa zachovajú ako vlastné polia."))}</p>
+    <div class="co-list">${list.map(e => `<label class="chk co-row"><input type="checkbox" data-mv="${e.id}"${guess(e) ? " checked" : ""}> <span class="no-tr">${esc(e.name || tl("Bez mena"))}</span>${keyFieldOf(e)?.v ? ` <small class="hint no-tr">${esc(keyFieldOf(e).v)}</small>` : ""}</label>`).join("")}</div>
+    <div class="btnrow"><button class="btn primary" id="mvGo">${esc(tl("Presunúť označené"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "reltypes");
+  $("#mvGo", m.el).onclick = () => { const ids = $$("[data-mv]:checked", m.el).map(c => c.dataset.mv); if (!ids.length) { toast(tl("Nič nie je označené.")); return; } ids.forEach(id => changeEntCat(S.ents[id], "narod")); saveProject(); m.close(); S.cat = "narod"; S.ent = null; renderWorld($("#main")); toast(tl("Presunuté do Národov: {x}", ids.length)); };
+}
+</script>

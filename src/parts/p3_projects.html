@@ -85,6 +85,18 @@ async function saveFile(filename, data, mime) {
       toast("Uložené do priečinka „" + Sync.name + "/exporty“: " + filename); return true;
     } catch (e) { console.error(e); toast("Súbor sa nepodarilo uložiť."); return false; }
   }
+  saveFile.where = "";
+  /* desktop with a folder: write into <folder>/exporty – a browser (and above all the app window without an address bar)
+     silently blocks a second automatic download, so the folder is the reliable place */
+  if (!window.claude?.use && typeof Sync !== "undefined" && Sync.state === "ok" && Sync.dir) {
+    try {
+      const blob = data instanceof Blob ? data : new Blob([data], { type: mime || "application/octet-stream" });
+      const sub = await Sync.dir.getDirectoryHandle("exporty", { create: true });
+      await Sync.write(sub, filename, blob);
+      saveFile.where = tl("Uložené do priečinka „{x}/exporty“: {x}", Sync.name, filename);
+      toast(saveFile.where); return true;
+    } catch (e) { console.warn("export to folder", e); }
+  }
   try {
     if (dlNs === undefined) dlNs = window.claude?.use ? await window.claude.use("downloads") : null;
     if (dlNs) { await dlNs.save({ filename, data }); toast("Súbor " + filename + " je pripravený."); return true; }
@@ -95,10 +107,32 @@ async function saveFile(filename, data, mime) {
   }
   try {
     const blob = data instanceof Blob ? data : new Blob([data], { type: mime || "application/octet-stream" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    return true;
-  } catch { toast("Stiahnutie tu nie je dostupné."); return false; }
+    return await saveViaDialog(filename, blob);
+  } catch (e) { console.warn(e); toast("Stiahnutie tu nie je dostupné."); return false; }
+}
+/* the browser lets a page download a file only right after a click – a file prepared later (PDF takes a moment) or a second one
+   in a row is blocked silently. So the ready file waits in a small dialog and is saved by the user's own click. */
+function downloadNow(filename, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function saveViaDialog(filename, blob) {
+  return new Promise(resolve => {
+    const kb = Math.max(1, Math.round(blob.size / 1024)), canFolder = typeof Sync !== "undefined" && Sync.dir && Sync.state === "need", canPick = !!window.showSaveFilePicker;
+    const m = modal(`<div class="rt-h"><h3>${esc(tl("Súbor je pripravený"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+      <p class="no-tr" style="margin:0"><b>${esc(filename)}</b> <span class="hint">· ${kb} kB</span></p>
+      <div class="btnrow"><button class="btn primary" id="svDl">${I.dl}${esc(tl("Stiahnuť"))}</button>${canPick ? `<button class="btn" id="svAs">${esc(tl("Uložiť ako…"))}</button>` : ""}${canFolder ? `<button class="btn" id="svDir">${esc(tl("Povoliť priečinok a uložiť doň"))}</button>` : ""}<span class="spacer" style="flex:1"></span><button class="btn ghost" data-close>${esc(tl("Zrušiť"))}</button></div>
+      ${canFolder ? `<p class="hint" style="margin:0">${esc(tl("Keď prehliadaču povolíš priečinok „{x}“, ďalšie exporty sa uložia rovno do jeho podpriečinka exporty.", Sync.name))}</p>` : ""}`, "narrow");
+    let done = false; const finish = v => { if (done) return; done = true; obs.disconnect(); m.close(); resolve(v); };
+    const obs = new MutationObserver(() => { if (!m.el.isConnected) finish(false); }); obs.observe(document.body, { childList: true });
+    $("#svDl", m.el).onclick = () => { downloadNow(filename, blob); toast(tl("Súbor {x} sa sťahuje.", filename)); finish(true); };
+    $("#svAs", m.el)?.addEventListener("click", async () => {
+      try { const h = await window.showSaveFilePicker({ suggestedName: filename }); const w = await h.createWritable(); await w.write(blob); await w.close(); saveFile.where = tl("Uložené: {x}", h.name); toast(saveFile.where); finish(true); }
+      catch (e) { if (e && e.name === "AbortError") return; console.warn(e); downloadNow(filename, blob); finish(true); }
+    });
+    $("#svDir", m.el)?.addEventListener("click", async () => {
+      await Sync.grant();
+      if (Sync.state === "ok") { try { const sub = await Sync.dir.getDirectoryHandle("exporty", { create: true }); await Sync.write(sub, filename, blob); saveFile.where = tl("Uložené do priečinka „{x}/exporty“: {x}", Sync.name, filename); toast(saveFile.where); finish(true); return; } catch (e) { console.warn(e); } }
+      toast(tl("Priečinok sa nepodarilo povoliť – použi Stiahnuť."));
+    });
+  });
 }
 
 /* ================= sample project ================= */

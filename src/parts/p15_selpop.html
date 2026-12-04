@@ -35,12 +35,13 @@ const SelPop = {
     const r = sel.getRangeAt(0);
     if (!ed.contains(r.commonAncestorContainer)) return this.hide();
     const txt = this.clean(sel.toString());
-    if (!txt || txt.length > 80 || txt.split(" ").length > 8) return this.hide();
+    if (!txt) return this.hide();
+    const long = txt.length > 80 || txt.split(" ").length > 8; if (txt.length > 2500) return this.hide();
     const f = S.sel ? findNode(S.sel) : null; if (!f || f.n.type !== "text") return this.hide();
     const rect = r.getBoundingClientRect(), sig = f.n.id + "|" + txt + "|" + Math.round(rect.top) + "|" + Math.round(rect.left);
     if (sig === this.dismissed) return;
-    this.ctx = { txt, node: f.n, rect, sig };
-    this.menu();
+    this.ctx = { txt, raw: sel.toString().replace(/\s+/g, " ").trim(), node: f.n, rect, sig };
+    if (long) this.quote(); else this.menu();
   },
   place() {
     const el = this.el, rect = this.ctx.rect; el.hidden = false;
@@ -70,6 +71,15 @@ const SelPop = {
   },
   link(id) { const n = this.ctx.node; n.ents = [...new Set([...(n.ents || []), id])]; saveProject(); },
   head(title, sub) { return `<div class="sp-head"><span class="sp-t">${esc(title)}</span>${sub ? `<span class="hint">${esc(sub)}</span>` : ""}<button class="sp-x" data-spx aria-label="Zavrieť" title="Zavrieť (Esc)">×</button></div>`; },
+  /* a longer selection: keep it for social media */
+  quote() {
+    const el = this.ensure(), { raw } = this.ctx;
+    el.innerHTML = this.head(tl("Úryvok"), raw.split(" ").length + " " + tl("slov")) + `<div class="btnrow"><button class="btn sm primary" data-spsoc>${I.promo}${esc(tl("Na siete"))}</button><button class="btn sm ghost" data-spsocs title="${esc(tl("Uložiť a označiť ako spoiler"))}">${esc(tl("Na siete · spoiler"))}</button></div>`;
+    this.place();
+    $("[data-spx]", el).onclick = () => this.close();
+    const save = spoiler => { addCatch({ kind: "quote", text: raw, src: catchSrc(this.ctx.node), spoiler }); this.close(); toast(tl("Uložené do Promo – úlovky na siete.")); };
+    $("[data-spsoc]", el).onclick = () => save(false); $("[data-spsocs]", el).onclick = () => save(true);
+  },
   /* step 1: what is the selected word? */
   menu() {
     const el = this.ensure(), { txt } = this.ctx;
@@ -83,6 +93,8 @@ const SelPop = {
         <div class="sp-new"><span class="lbl">Nový záznam – základný tvar mena</span>
           <input class="inp" id="spName" value="${esc(txt)}" autocomplete="off" aria-label="Základný tvar mena">
           <div class="sp-cats">${CATS.map(c => `<button class="sp-cat" data-spcat="${c.id}" style="--cc:${catColor(c.id)}"><i></i>${esc(c.one)}</button>`).join("")}</div></div>`);
+    el.insertAdjacentHTML("beforeend", `<button class="lnk hint sp-soc" data-spsoc>${I.promo} ${esc(tl("Uložiť na siete"))}</button>`);
+    $("[data-spsoc]", el).onclick = () => { addCatch({ kind: "quote", text: this.ctx.raw || txt, src: catchSrc(this.ctx.node) }); this.close(); toast(tl("Uložené do Promo – úlovky na siete.")); };
     this.place();
     $("[data-spx]", el).onclick = () => this.close();
     $("[data-spopen]", el)?.addEventListener("click", () => { const id = ex.id; this.link(id); this.hide(); openEnt(id); });

@@ -1,0 +1,301 @@
+<style>
+/* ---- 1.41: Promo – catches for social media, book and chapter illustrations, simple picture cards ---- */
+.promo{display:grid;grid-template-columns:minmax(280px,380px) minmax(0,1fr);gap:16px;padding:14px 16px 40px;overflow:auto;flex:1;align-content:start}
+.promo .card{margin:0}
+.promo h3 .spacer{flex:1}
+.pcatch{display:flex;gap:8px;border:1px solid var(--line-2);border-radius:9px;padding:8px 9px;background:var(--paper);align-items:flex-start}
+.pcatch.used{opacity:.62}
+.pcatch .pth{width:52px;height:52px;border-radius:6px;object-fit:cover;flex:none;background:var(--panel)}
+.pcatch .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pcatch .q{font-family:var(--f-display);font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pcatch .src{font-size:11px;color:var(--ink-3)}
+.pcatch .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.pcatch .acts .btn{padding:2px 8px;font-size:11.5px}
+.pbadge{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:1px 5px;background:var(--danger-soft);color:var(--danger)}
+.pbadge.ok{background:var(--accent-soft);color:var(--accent)}
+.pcatches{display:flex;flex-direction:column;gap:6px;max-height:520px;overflow:auto}
+.pfilt{display:flex;flex-wrap:wrap;gap:5px}
+.pchap{display:flex;flex-direction:column;gap:4px;padding:6px 0;border-top:1px dashed var(--line-2)}
+.pchap:first-child{border-top:0}
+.pchap .t{font-size:12.5px;font-weight:600}
+.pgen{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:14px;align-items:start}
+.pprev{position:relative;background:repeating-conic-gradient(var(--line-2) 0 25%,transparent 0 50%) 0 0/18px 18px;border-radius:10px;padding:10px;display:flex;justify-content:center}
+.pprev canvas{max-width:100%;max-height:72vh;height:auto;border-radius:6px;box-shadow:var(--shadow)}
+.ptypes{display:flex;flex-wrap:wrap;gap:5px}
+.ptypes .btn.on,.pstyles .pst.on{outline:2px solid var(--accent);outline-offset:1px}
+.pstyles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pst{border:1px solid var(--line);border-radius:8px;padding:0;overflow:hidden;cursor:pointer;background:none;color:inherit}
+.pst i{display:block;height:34px}
+.pst span{display:block;font-size:11px;padding:3px 0}
+.popts{display:flex;flex-direction:column;gap:8px}
+.popts textarea{min-height:70px}
+.pimgpick{display:flex;gap:6px;align-items:center}
+.pimgpick img{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.ppick .kmodal-in{width:min(820px,100%)}
+.ppick .grp{display:flex;flex-direction:column;gap:5px}
+.ppick .pics{gap:5px}
+.ppick .pic{cursor:pointer}
+@media (max-width:900px){.promo{grid-template-columns:1fr;padding:10px}.pgen{grid-template-columns:1fr}.pcatches{max-height:none}}
+</style>
+<script>
+/* ================= Promo =================
+   S.p.promo = { handle, tags, title (show the book title), catches: [{id, kind: "quote"|"text"|"img", text, img, src: {node, title}, used, spoiler, at}],
+                 lib: [{id, w, h, gif}]  (illustrations of the book), card: {type, fmt, style, accent, …} } */
+const promo = () => (S.p.promo = S.p.promo || {});
+/* the texts of each kind of card are kept apart (a quote does not end up on the word-count card) */
+const pOf = c => { c.prs = c.prs || {}; if (c.pr && !c.prs.quote) { c.prs.quote = c.pr; } delete c.pr; return (c.prs[c.type] = c.prs[c.type] || {}); };
+const PFMT = { sq: [1080, 1080, "Štvorec"], pt: [1080, 1350, "Na výšku"], st: [1080, 1920, "Story"] };
+const PSTY = {
+  pergamen: { n: "Pergamen", bg: ["#F4E9CF", "#DCC69A"], ink: "#3A2A18", sub: "#7A6248", acc: "#8B3A1E", body: "KLiterata", head: "KCormorant", vig: true },
+  noc: { n: "Nočný", bg: ["#1D2433", "#0B0E15"], ink: "#EFE7D6", sub: "#A9A08E", acc: "#C9A45C", body: "KGaramond", head: "KCinzel", stars: true },
+  minimal: { n: "Čistý", bg: ["#FAFAF7", "#F1F0EB"], ink: "#1E1E1E", sub: "#6B6B6B", acc: "#2E6B66", body: "KLiterata", head: "KRaleway" },
+  kronika: { n: "Kronika", bg: ["#F4ECDD", "#E3D4B8"], ink: "#2A1A12", sub: "#6E5A44", acc: "#7A1E1E", body: "KGaramond", head: "KCinzel", orn: true },
+};
+const PTYPES = [["quote", "Citát"], ["today", "Dnešné písanie"], ["month", "Mesiac"], ["mile", "Míľnik"], ["illu", "Ilustrácia"]];
+/* fonts for the cards come from the fonts already inside Kronikár (the same as for PDF) */
+const PFONTS = [["KLiterata", "Literata_400Regular.ttf", "400", "normal"], ["KLiterata", "Literata_400Regular_Italic.ttf", "400", "italic"], ["KLiterata", "Literata_700Bold.ttf", "700", "normal"],
+  ["KGaramond", "EBGaramond_400Regular.ttf", "400", "normal"], ["KGaramond", "EBGaramond_400Regular_Italic.ttf", "400", "italic"], ["KGaramond", "EBGaramond_700Bold.ttf", "700", "normal"],
+  ["KCinzel", "Cinzel_400Regular.ttf", "400", "normal"], ["KCinzel", "Cinzel_700Bold.ttf", "700", "normal"],
+  ["KCormorant", "CormorantGaramond_500Medium.ttf", "500", "normal"], ["KCormorant", "CormorantGaramond_500Medium_Italic.ttf", "500", "italic"], ["KCormorant", "CormorantGaramond_600SemiBold.ttf", "600", "normal"],
+  ["KRaleway", "Raleway_300Light.ttf", "300", "normal"], ["KRaleway", "Raleway_600SemiBold.ttf", "600", "normal"]];
+let pFontsP = null;
+function promoFonts() {
+  if (pFontsP) return pFontsP;
+  pFontsP = Promise.all(PFONTS.map(async ([fam, file, weight, style]) => {
+    try { const b64 = (window.EMBED_FONTS || {})[file]; if (!b64) return; const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const f = new FontFace(fam, u.buffer, { weight, style }); await f.load(); document.fonts.add(f); } catch (e) { console.warn("font", file, e); }
+  }));
+  return pFontsP;
+}
+/* ---------- numbers for the cards ---------- */
+function promoStats() {
+  const tw = totalWords(), ds = S.p.dayStart && S.p.dayStart.date === today() ? S.p.dayStart : null, todayW = ds ? (ds.add ?? Math.max(0, tw - ds.words)) : 0;
+  const h = Object.assign({}, S.p.history || {}); h[today()] = Math.max(h[today()] || 0, todayW);
+  const d = new Date(), ym = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: dim }, (_, i) => h[ym + "-" + String(i + 1).padStart(2, "0")] || 0);
+  let streak = 0; for (let i = 0; i < 400; i++) { const x = new Date(); x.setDate(x.getDate() - i); const k = x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); if ((h[k] || 0) > 0) streak++; else if (i) break; }
+  const g = S.p.goals || {};
+  return { tw, todayW, daily: +g.daily || 0, total: +g.total || 0, month: days.reduce((a, b) => a + b, 0), mdays: days.filter(Boolean).length, days, streak, monthName: d.toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { month: "long", year: "numeric" }) };
+}
+/* ---------- drawing ---------- */
+function pWrap(x, text, maxW) {
+  const out = []; String(text || "").split(/\n/).forEach(par => { const words = par.split(/\s+/).filter(Boolean); let line = ""; words.forEach(w => { const t = line ? line + " " + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }); out.push(line); });
+  return out;
+}
+/* the largest size at which the text fits the box */
+function pFit(x, text, font, maxW, maxH, big, small, lh) {
+  for (let s = big; s >= small; s -= 2) { x.font = font(s); const L = pWrap(x, text, maxW); if (L.length * s * lh <= maxH) return { s, L }; }
+  x.font = font(small); return { s: small, L: pWrap(x, text, maxW) };
+}
+function pLines(x, L, cx, y, s, lh, align = "center") { x.textAlign = align; x.textBaseline = "alphabetic"; L.forEach((l, i) => x.fillText(l, cx, y + s + i * s * lh)); return y + L.length * s * lh; }
+function pOrn(x, cx, y, w, col) { x.save(); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 2.2; x.beginPath(); x.moveTo(cx - w / 2, y); x.lineTo(cx - 14, y); x.moveTo(cx + 14, y); x.lineTo(cx + w / 2, y); x.stroke(); x.beginPath(); x.moveTo(cx, y - 8); x.lineTo(cx + 8, y); x.lineTo(cx, y + 8); x.lineTo(cx - 8, y); x.closePath(); x.fill(); x.restore(); }
+async function pLoadImg(id) { if (!id) return null; const u = await IMG.url(id); if (!u) return null; return await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = u; }); }
+function pCover(x, img, X, Y, W, H) { const k = Math.max(W / img.width, H / img.height), w = img.width * k, h = img.height * k; x.drawImage(img, X + (W - w) / 2, Y + (H - h) / 2, w, h); }
+/* layer: "all" | "bg" (only the background) | "text" (text on transparent, for Canva) */
+async function renderPromo(c) {
+  await promoFonts();
+  const [W, H] = PFMT[c.fmt] || PFMT.pt, st = PSTY[c.style] || PSTY.pergamen, acc = c.accent || st.acc, layer = c.layer || "all";
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const x = cv.getContext("2d");
+  const img = (c.type === "illu" || c.type === "quote") && c.img ? await pLoadImg(c.img) : null;
+  const onImg = !!img && (c.type === "illu" || c.imgBg);
+  let ink = st.ink, sub = st.sub, acc2 = acc; if (onImg) { ink = "#FFFDF8"; sub = "rgba(255,253,248,.82)"; acc2 = c.accent || "#F2D49B"; }
+  /* background */
+  if (layer !== "text") {
+    const gr = x.createLinearGradient(0, 0, W * .3, H); gr.addColorStop(0, st.bg[0]); gr.addColorStop(1, st.bg[1]); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    if (st.stars && !onImg) { let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; x.fillStyle = "rgba(255,245,220,.55)"; for (let i = 0; i < 90; i++) { x.beginPath(); x.arc(rnd() * W, rnd() * H * .7, rnd() * 1.8 + .3, 0, 7); x.fill(); } }
+    if (img) {
+      if (c.type === "illu") { pCover(x, img, 0, 0, W, H); const sh = x.createLinearGradient(0, H * .38, 0, H); sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.78)"); x.fillStyle = sh; x.fillRect(0, 0, W, H); }
+      else if (c.imgBg) { pCover(x, img, 0, 0, W, H); x.fillStyle = "rgba(10,10,14,.55)"; x.fillRect(0, 0, W, H); }
+    }
+    if (st.vig && !onImg) { const v = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(80,50,20,.28)"); x.fillStyle = v; x.fillRect(0, 0, W, H); }
+    if (st.orn && !onImg) { x.save(); x.strokeStyle = acc; x.globalAlpha = .55; x.lineWidth = 3; x.strokeRect(36, 36, W - 72, H - 72); x.lineWidth = 1.2; x.strokeRect(50, 50, W - 100, H - 100); x.restore(); }
+  }
+  if (layer === "bg") return cv;
+  const P = pOf(c), S2 = promoStats(), cx = W / 2, M = W * .1, bw = W - 2 * M, B = st.body, Hd = st.head;
+  const ftr = (y) => {
+    const bits = [c.showTitle !== false && S.p.title ? S.p.title : "", (promo().handle || "").trim()].filter(Boolean);
+    if (!bits.length) return; x.fillStyle = sub; x.font = `400 ${Math.round(W * .026)}px ${Hd}, serif`; x.textAlign = "center"; try { x.letterSpacing = "3px"; } catch { }
+    x.fillText(bits.join("   ·   ").toUpperCase(), cx, y); try { x.letterSpacing = "0px"; } catch { }
+  };
+  const footY = H - (st.orn && !onImg ? 92 : 70);
+  if (c.type === "quote") {
+    const top = H * (c.fmt === "sq" ? .1 : .16), boxH = H * (c.fmt === "st" ? .52 : c.fmt === "sq" ? .42 : .5);
+    x.fillStyle = acc2; x.font = `600 ${Math.round(W * .2)}px KCormorant, serif`; x.textAlign = "center"; x.fillText("“", cx, top + W * .12);
+    x.fillStyle = ink; const f = pFit(x, P.text || tl("Sem vlož úryvok z knihy."), s => `italic 400 ${s}px ${B}, serif`, bw, boxH, Math.round(W * .075), Math.round(W * .03), 1.38);
+    const y0 = top + W * .1 + Math.max(0, (boxH - f.L.length * f.s * 1.38) / 2), y1 = pLines(x, f.L, cx, y0, f.s, 1.38);
+    if (st.orn || st.vig) pOrn(x, cx, y1 + 46, W * .3, acc2); else { x.fillStyle = acc2; x.fillRect(cx - 40, y1 + 44, 80, 3); }
+    if (P.attr) { x.fillStyle = sub; x.font = `500 ${Math.round(W * .032)}px ${Hd}, serif`; x.textAlign = "center"; const al = pWrap(x, "— " + P.attr, bw); pLines(x, al, cx, y1 + 66, Math.round(W * .032), 1.3); }
+  } else if (c.type === "today") {
+    const v = +P.num || S2.todayW, goal = S2.daily;
+    x.fillStyle = sub; x.font = `600 ${Math.round(W * .038)}px ${Hd}, serif`; x.textAlign = "center"; try { x.letterSpacing = "4px"; } catch { }
+    x.fillText((P.label || tl("Dnes som napísala")).toUpperCase(), cx, H * .3); try { x.letterSpacing = "0px"; } catch { }
+    x.fillStyle = acc2; x.font = `700 ${Math.round(W * .22)}px ${B}, serif`; x.fillText(nf(v), cx, H * .3 + W * .25);
+    x.fillStyle = ink; x.font = `italic 400 ${Math.round(W * .055)}px ${B}, serif`; x.fillText(plural(v, tl("slovo"), tl("slová"), tl("slov")), cx, H * .3 + W * .33);
+    if (goal) { const y = H * .3 + W * .42, w = W * .56, p = Math.min(1, v / goal); x.fillStyle = sub; x.globalAlpha = .25; x.fillRect(cx - w / 2, y, w, 14); x.globalAlpha = 1; x.fillStyle = acc2; x.fillRect(cx - w / 2, y, w * p, 14);
+      x.fillStyle = sub; x.font = `400 ${Math.round(W * .03)}px ${B}, serif`; x.fillText(p >= 1 ? tl("denný cieľ splnený") : tl("{x} % denného cieľa", Math.round(p * 100)), cx, y + 64); }
+    if (P.text) { x.fillStyle = ink; const f = pFit(x, P.text, s => `italic 400 ${s}px ${B}, serif`, bw, H * .14, Math.round(W * .045), Math.round(W * .028), 1.35); pLines(x, f.L, cx, H * .3 + W * .6, f.s, 1.35); }
+    x.fillStyle = sub; x.font = `400 ${Math.round(W * .03)}px ${B}, serif`; x.fillText(new Date().toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { day: "numeric", month: "long", year: "numeric" }), cx, H * .18);
+  } else if (c.type === "month") {
+    x.fillStyle = sub; x.font = `600 ${Math.round(W * .04)}px ${Hd}, serif`; x.textAlign = "center"; try { x.letterSpacing = "4px"; } catch { }
+    x.fillText((P.label || S2.monthName).toUpperCase(), cx, H * .17); try { x.letterSpacing = "0px"; } catch { }
+    x.fillStyle = acc2; x.font = `700 ${Math.round(W * .16)}px ${B}, serif`; x.fillText(nf(+P.num || S2.month), cx, H * .17 + W * .19);
+    x.fillStyle = ink; x.font = `italic 400 ${Math.round(W * .048)}px ${B}, serif`; x.fillText(tl("slov za mesiac"), cx, H * .17 + W * .275);
+    /* bars by day */
+    const ch = { x: M, y: H * .17 + W * .33, w: bw, h: H * (c.fmt === "sq" ? .22 : .28) }, mx = Math.max(1, ...S2.days), bwid = ch.w / S2.days.length;
+    S2.days.forEach((v, i) => { const h = v ? Math.max(6, v / mx * ch.h) : 4; x.fillStyle = v ? acc2 : sub; x.globalAlpha = v ? 1 : .25; x.fillRect(ch.x + i * bwid + bwid * .18, ch.y + ch.h - h, bwid * .64, h); }); x.globalAlpha = 1;
+    x.fillStyle = sub; x.font = `400 ${Math.round(W * .032)}px ${B}, serif`;
+    x.fillText(tl("dni písania: {x}", S2.mdays) + (S2.streak > 1 ? "   ·   " + tl("séria {x} dní", S2.streak) : ""), cx, ch.y + ch.h + 70);
+  } else if (c.type === "mile") {
+    const v = P.num !== undefined && P.num !== "" ? P.num : nf(S2.tw);
+    if (st.orn || st.vig) pOrn(x, cx, H * .3, W * .36, acc2);
+    x.fillStyle = acc2; x.textAlign = "center"; const f = pFit(x, String(v), s => `700 ${s}px ${/^[\d\s.,%+\u00a0]+$/.test(String(v)) ? B : Hd}, serif`, bw, W * .3, Math.round(W * .2), Math.round(W * .08), 1.1); pLines(x, f.L, cx, H * .33, f.s, 1.1);
+    x.fillStyle = ink; const f2 = pFit(x, P.label || tl("slov v knihe"), s => `italic 400 ${s}px ${B}, serif`, bw, H * .14, Math.round(W * .06), Math.round(W * .035), 1.3); const y2 = pLines(x, f2.L, cx, H * .33 + f.L.length * f.s * 1.1 + f.s * .3, f2.s, 1.3);
+    if (S2.total && !P.num) { x.fillStyle = sub; x.font = `400 ${Math.round(W * .032)}px ${B}, serif`; x.fillText(tl("{x} % z cieľa knihy", Math.min(100, Math.round(S2.tw / S2.total * 100))), cx, y2 + 60); }
+    if (P.text) { x.fillStyle = ink; const f3 = pFit(x, P.text, s => `400 ${s}px ${B}, serif`, bw, H * .16, Math.round(W * .042), Math.round(W * .028), 1.35); pLines(x, f3.L, cx, y2 + 100, f3.s, 1.35); }
+  } else if (c.type === "illu") {
+    if (!img && layer !== "text") { x.fillStyle = sub; x.font = `italic 400 ${Math.round(W * .04)}px ${B}, serif`; x.textAlign = "center"; x.fillText(tl("Vyber ilustráciu"), cx, H / 2); }
+    let y = H * (c.fmt === "st" ? .64 : .6);
+    if (P.label) { x.fillStyle = acc2; x.font = `600 ${Math.round(W * .03)}px ${Hd}, serif`; x.textAlign = "center"; try { x.letterSpacing = "4px"; } catch { } x.fillText(P.label.toUpperCase(), cx, y); try { x.letterSpacing = "0px"; } catch { } y += 20; }
+    x.fillStyle = ink; const f = pFit(x, P.title || "", s => `600 ${s}px ${Hd}, serif`, bw, H * .14, Math.round(W * .085), Math.round(W * .045), 1.12); y = pLines(x, f.L, cx, y, f.s, 1.12);
+    if (P.text) { x.fillStyle = sub; const f2 = pFit(x, P.text, s => `italic 400 ${s}px ${B}, serif`, bw, footY - y - 70, Math.round(W * .042), Math.round(W * .028), 1.35); pLines(x, f2.L, cx, y + 18, f2.s, 1.35); }
+  }
+  if (c.showFoot !== false) ftr(footY);
+  return cv;
+}
+/* ---------- the page ---------- */
+const PR = { cf: "all" };
+function promoCard() { const p = promo(), c = p.card = p.card || {}; Object.entries({ type: "quote", fmt: "pt", style: "pergamen", accent: "" }).forEach(([k, v]) => { if (!(k in c)) c[k] = v; }); return c; }
+function catchSrc(n) { if (!n) return null; const s = bookStructure().find(x => x.type === "chapter" && (x.node === n || x.texts.includes(n))); return { node: n.id, title: s && !s.loose ? (chapLabel(s.n) ? chapLabel(s.n) + ": " : "") + (s.title || "") : n.title || "" }; }
+function addCatch(d) { const p = promo(); (p.catches = p.catches || []).unshift(Object.assign({ id: uid("pc"), at: Date.now(), used: false, spoiler: false }, d)); saveProject(); }
+function renderPromo2(main) {
+  const p = promo(), c = promoCard(), L = (p.catches || []).filter(k => PR.cf === "all" || (PR.cf === "new" ? !k.used : PR.cf === "used" ? k.used : k.kind === PR.cf));
+  const chaps = bookStructure().filter(s => s.type === "chapter" && !s.loose);
+  main.innerHTML = `<div class="promo">
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div class="card" id="pHist"></div>
+      <div class="card"><h3>${esc(tl("Úlovky na siete"))} <span class="mono" style="letter-spacing:0">${(p.catches || []).length || ""}</span><span class="spacer"></span><button class="btn sm ghost" id="pcAdd">${I.plus}${esc(tl("Pridať"))}</button></h3>
+        <p class="hint" style="margin:0 0 6px">${esc(tl("V rukopise označ vetu alebo odsek a v okienku klikni na „Na siete“. Úlovok sa uloží sem aj s kapitolou."))}</p>
+        <div class="pfilt">${[["all", "Všetko"], ["new", "Nepoužité"], ["used", "Použité"], ["quote", "Citáty"], ["img", "Obrázky"]].map(([k, n]) => `<button class="ncat${PR.cf === k ? " on" : ""}" data-pcf="${k}">${esc(tl(n))}</button>`).join("")}</div>
+        <div class="pcatches">${L.map(k => `<div class="pcatch${k.used ? " used" : ""}" data-pc="${k.id}">${k.img ? `<img class="pth" data-img="${k.img}" alt="">` : ""}<div class="tx">${k.text ? `<div class="q no-tr">${esc(k.text)}</div>` : ""}<div class="src">${k.src?.title ? `<span class="no-tr">${esc(k.src.title)}</span> · ` : ""}<span>${esc(relTime(k.at))}</span> ${k.spoiler ? `<span class="pbadge">${esc(tl("spoiler"))}</span>` : ""} ${k.used ? `<span class="pbadge ok">${esc(tl("použité"))}</span>` : ""}</div>
+          <div class="acts"><button class="btn sm primary" data-pcuse>${esc(tl("Do obrázka"))}</button>${k.text ? `<button class="btn sm" data-pccopy>${esc(tl("Kopírovať"))}</button>` : ""}<button class="btn sm ghost" data-pcused>${esc(k.used ? tl("Nepoužité") : tl("Použité"))}</button><button class="btn sm ghost" data-pcspo>${esc(tl("Spoiler"))}</button><button class="btn sm ghost danger" data-pcdel aria-label="${esc(tl("Zmazať"))}">×</button></div></div></div>`).join("") || `<div class="empty">${esc(tl("Zatiaľ nič. Označ v rukopise pekný úryvok, alebo pridaj vlastný text či obrázok."))}</div>`}</div></div>
+      <div class="card" id="pLib"></div>
+      <div class="card"><h3>${esc(tl("Ilustrácie kapitol"))}</h3>
+        <div class="pfilt" style="margin-bottom:6px"><select class="inp" id="pChSel" style="flex:1"><option value="">${esc(tl("Pridať ilustráciu ku kapitole…"))}</option>${chaps.map(s => `<option value="${s.node.id}">${esc((chapLabel(s.n) ? chapLabel(s.n) + ": " : s.n + ". ") + (s.title || ""))}</option>`).join("")}</select></div>
+        <div id="pChaps">${chaps.filter(s => (s.node.imgs || []).length).map(s => `<div class="pchap"><span class="t no-tr">${esc((chapLabel(s.n) ? chapLabel(s.n) + ": " : s.n + ". ") + (s.title || ""))}</span><div class="pics">${s.node.imgs.map(im => `<button class="pic" data-pchimg="${im.id}" data-pch="${s.node.id}"><img data-img="${im.id}" alt="">${im.gif ? `<span class="gif">GIF</span>` : ""}</button>`).join("")}</div></div>`).join("") || `<p class="hint" style="margin:0">${esc(tl("Ilustrácie pridané ku kapitolám (aj v inšpektore kapitoly) sa ukážu tu."))}</p>`}</div></div>
+      <details class="card"><summary><b>${esc(tl("Nastavenia"))}</b> <span class="hint">${esc(tl("účet, hashtagy, podpis"))}</span></summary>
+        <label class="field"><span>${esc(tl("Tvoj účet (napr. @meno) – ukáže sa na obrázkoch"))}</span><input class="inp" id="pHandle" value="${esc(p.handle || "")}" placeholder="@" autocomplete="off"></label>
+        <label class="field"><span>${esc(tl("Hashtagy do popisu"))}</span><textarea class="inp" id="pTags" rows="2" placeholder="#písanie #fantasy">${esc(p.tags || "")}</textarea></label>
+        <label class="chk"><input type="checkbox" id="pFootOn"${p.noFoot ? "" : " checked"}> ${esc(tl("Podpis na obrázkoch (názov knihy a účet dole)"))}</label></details>
+    </div>
+    <div class="card"><h3>${esc(tl("Obrázok na siete"))}</h3>
+      <div class="pgen">
+        <div class="pcol"><div id="pTop"></div><div class="pprev" id="pPrev"><canvas id="pCv"></canvas></div><div id="pSlides"></div></div>
+        <div class="popts">
+          <div class="ptypes">${PTYPES.map(([k, n]) => `<button class="btn sm${c.type === k ? " on" : ""}" data-pt="${k}">${esc(tl(n))}</button>`).join("")}</div>
+          <div class="segs small">${Object.entries(PFMT).map(([k, f]) => `<button class="seg${c.fmt === k ? " on" : ""}" data-pf="${k}">${esc(tl(f[2]))}</button>`).join("")}</div>
+          <div id="pFields"></div>
+          <div class="btnrow"><button class="btn primary" id="pSave">${I.dl}${esc(tl("Uložiť PNG"))}</button><button class="btn" id="pCopyImg">${esc(tl("Kopírovať obrázok"))}</button></div>
+          <label class="field"><span>${esc(tl("Popis príspevku"))}</span><textarea class="inp" id="pCap" rows="4"></textarea></label>
+          <div class="btnrow"><button class="btn" id="pCopyCap">${esc(tl("Kopírovať popis"))}</button></div>
+          <details><summary class="hint">${esc(tl("Pre Canvu: pozadie a text zvlášť"))}</summary><div class="btnrow" style="margin-top:6px"><button class="btn sm" id="pBg">${esc(tl("Len pozadie"))}</button><button class="btn sm" id="pTx">${esc(tl("Len text (priehľadné)"))}</button></div></details>
+        </div>
+      </div></div>
+  </div>`;
+  hydrateImgs(main);
+  const again = () => renderPromo2(main), svRaw = debounce(() => saveProject(), 500), sv = () => { pTouch(); svRaw(); };
+  /* catches */
+  $$("[data-pcf]", main).forEach(b => b.onclick = () => { PR.cf = b.dataset.pcf; again(); });
+  $("#pcAdd", main).onclick = () => {
+    const m = modal(`<div class="rt-h"><h3>${esc(tl("Nový úlovok"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+      <textarea class="inp" id="pcT" rows="5" placeholder="${esc(tl("Nápad na príspevok, teaser, otázka pre čitateľov…"))}"></textarea>
+      <div class="btnrow"><button class="btn primary" id="pcOk">${esc(tl("Uložiť"))}</button><button class="btn" id="pcImg">${I.img}${esc(tl("Pridať aj obrázok"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "narrow");
+    let img = null; setTimeout(() => $("#pcT", m.el)?.focus(), 30);
+    $("#pcImg", m.el).onclick = async () => { const got = await addPictures(await pickFiles(false)); if (got.length) { img = got[0].id; $("#pcImg", m.el).textContent = tl("Obrázok pridaný"); } };
+    $("#pcOk", m.el).onclick = () => { const t = $("#pcT", m.el).value.trim(); if (!t && !img) { toast(tl("Napíš text alebo pridaj obrázok.")); return; } addCatch(Object.assign({ kind: img ? "img" : "text", text: t }, img ? { img } : {})); m.close(); again(); };
+  };
+  $$("[data-pc]", main).forEach(row => {
+    const k = (p.catches || []).find(x => x.id === row.dataset.pc); if (!k) return;
+    $("[data-pcuse]", row).onclick = () => { const c = pFresh(); if (k.img) { c.type = "illu"; c.img = k.img; if (k.text) pOf(c).text = k.text; } else { c.type = "quote"; const P = pOf(c); P.text = k.text; P.attr = [S.p.title, k.src?.title].filter(Boolean).join(", "); } c.from = k.id; if (c.designs) delete c.designs[c.type]; PED.sel = null; sv(); again(); main.querySelector(".pgen")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    $("[data-pccopy]", row)?.addEventListener("click", async () => { toast(await copyText(k.text) ? tl("Skopírované.") : tl("Kopírovanie tu nefunguje.")); });
+    $("[data-pcused]", row).onclick = () => { k.used = !k.used; saveProject(); again(); };
+    $("[data-pcspo]", row).onclick = () => { k.spoiler = !k.spoiler; saveProject(); again(); };
+    $("[data-pcdel]", row).onclick = () => { p.catches = p.catches.filter(x => x !== k); if (k.img && !bookImageIds({ ents: S.ents, doc: projDoc(S.p), items: S.items }).has(k.img)) dropImage(k.img); saveProject(); again(); };
+  });
+  /* book illustrations */
+  mountPics($("#pLib", main), () => p.lib, () => (p.lib = p.lib || []), () => { if (!p.lib.length) delete p.lib; saveProject(); }, { label: "Ilustrácie knihy", hint: "Obálka, mapy, nálada knihy – nahraj, pretiahni sem alebo vlož (Ctrl+V). Použiješ ich v obrázkoch na siete." });
+  $("#pChSel", main).onchange = async ev => { const id = ev.target.value; if (!id) return; const f = findNode(id); const got = await addPictures(await pickFiles(true)); if (got.length && f) { (f.n.imgs = f.n.imgs || []).push(...got); saveProject(); toast(tl("Pridané obrázky: {x}", got.length)); } again(); };
+  $$("[data-pchimg]", main).forEach(b => b.onclick = () => { const c = pFresh("illu"); const f = findNode(b.dataset.pch), s = chaps.find(x => x.node.id === b.dataset.pch); c.type = "illu"; c.img = b.dataset.pchimg; Object.assign(pOf(c), { title: s ? s.title || "" : f?.n.title || "", label: s && chapLabel(s.n) ? chapLabel(s.n) : "" }); if (c.designs) delete c.designs.illu; PED.sel = null; sv(); again(); });
+  $("#pHandle", main).oninput = debounce(ev => { p.handle = ev.target.value.trim(); saveProject(); draw(); }, 400);
+  $("#pFootOn", main).onchange = ev => { if (ev.target.checked) delete p.noFoot; else p.noFoot = true; Object.values(c.designs || {}).forEach(D => D.layers.forEach(l => { if (l.role === "foot") l.hidden = !!p.noFoot; })); saveProject(); again(); };
+  $("#pTags", main).oninput = debounce(ev => { p.tags = ev.target.value; saveProject(); capDefault(true); }, 400);
+  /* generator */
+  $$("[data-pt]", main).forEach(b => b.onclick = () => { c.type = b.dataset.pt; PED.sel = null; sv(); again(); });
+  $$("[data-pf]", main).forEach(b => b.onclick = () => { c.fmt = b.dataset.pf; const D = c.designs && c.designs[c.type]; if (D && !D.edited) delete c.designs[c.type]; sv(); again(); });
+  let seq = 0; const cvEl = $("#pCv", main), edBox = $("#pFields", main);
+  const paint = async () => { const my = ++seq; const cv = await renderPromo(c); if (my !== seq || !cvEl.isConnected) return; if (cvEl.width !== cv.width) cvEl.width = cv.width; if (cvEl.height !== cv.height) cvEl.height = cv.height; const x = cvEl.getContext("2d"); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(cv, 0, 0); cvEl._boxes = cv._boxes; drawSelection(cvEl); };
+  const drawD = debounce(paint, 90);
+  const mountEd = () => mountPromoEditor(edBox, c, () => { sv(); drawD(); capDefault(); }, () => { mountEd(); paint(); });
+  const draw = () => drawD();
+  /* while dragging draw at once; on release save and refresh the panel */
+  bindPromoCanvas(cvEl, c, (live, done) => { paint(); if (done) { sv(); mountEd(); capDefault(); } }, () => { mountEd(); paint(); });
+  paint().then(() => { if (edBox.isConnected) mountEd(); });
+  /* caption */
+  const cap = $("#pCap", main); let capTouched = false;
+  const capDefault = force => { if (capTouched && !force) return; cap.value = promoCaption(c); };
+  capDefault(); cap.oninput = () => { capTouched = true; };
+  const fname = suf => slug((S.p.title || "kniha") + "-" + c.type + "-" + today()) + (suf || "") + ".png";
+  const markUsed = () => { const k = (p.catches || []).find(x => x.id === c.from); if (k && !k.used) { k.used = true; saveProject(); } };
+  const blobOf = async layer => { const cv = await renderPromo(Object.assign({}, c, { layer })); return await new Promise(r => cv.toBlob(r, "image/png")); };
+  $("#pSave", main).onclick = async () => { await saveFile(fname(), await blobOf("all"), "image/png"); markUsed(); };
+  $("#pBg", main).onclick = async () => saveFile(fname("-pozadie"), await blobOf("bg"), "image/png");
+  $("#pTx", main).onclick = async () => saveFile(fname("-text"), await blobOf("text"), "image/png");
+  $("#pCopyImg", main).onclick = async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blobOf("all") })]); toast(tl("Obrázok je v schránke – vlož ho do Canvy alebo inam (Ctrl+V).")); markUsed(); }
+    catch (e) { console.warn(e); toast(tl("Kopírovanie obrázka tu nefunguje – použi Uložiť PNG.")); }
+  };
+  $("#pCopyCap", main).onclick = async () => toast(await copyText(cap.value) ? tl("Popis skopírovaný.") : tl("Kopírovanie tu nefunguje."));
+  mountPromoHist(main, c, { again, paint, mountEd, svRaw, fname, markUsed, blobOf });
+}
+/* the fields of the chosen card */
+function promoFields(box, c, changed, again) {
+  const P = pOf(c), st = promoStats();
+  const t = (k, label, ph, rows) => `<label class="field"><span>${esc(tl(label))}</span>${rows ? `<textarea class="inp no-tr" data-prk="${k}" rows="${rows}" placeholder="${esc(tl(ph || ""))}">${esc(P[k] || "")}</textarea>` : `<input class="inp no-tr" data-prk="${k}" value="${esc(P[k] ?? "")}" placeholder="${esc(tl(ph || ""))}" autocomplete="off">`}</label>`;
+  const imgPick = req => `<div class="pimgpick">${c.img ? `<img data-img="${c.img}" alt="">` : ""}<button class="btn sm" id="pImg">${esc(tl(c.img ? "Zmeniť obrázok" : "Vybrať obrázok"))}</button>${c.img && !req ? `<button class="btn sm ghost" id="pImgNo">${esc(tl("Bez obrázka"))}</button>` : ""}</div>`;
+  box.innerHTML = c.type === "quote" ? t("text", "Úryvok", "Sem vlož úryvok z knihy.", 5) + t("attr", "Pod citátom", "napr. názov knihy, kapitola") + imgPick(false) + (c.img ? `<label class="chk"><input type="checkbox" id="pImgBg"${c.imgBg ? " checked" : ""}> ${esc(tl("Obrázok ako pozadie"))}</label>` : "")
+    : c.type === "today" ? t("label", "Nadpis", "Dnes som napísala") + t("num", tl("Počet slov (prázdne = dnešné z Kronikára: {x})", nf(st.todayW)), "") + t("text", "Doplnok (voliteľné)", "napr. Konečne som dopísala bitku.", 2)
+    : c.type === "month" ? t("label", "Nadpis (prázdne = mesiac)", st.monthName) + t("num", tl("Počet slov (prázdne = z Kronikára: {x})", nf(st.month)), "")
+    : c.type === "mile" ? t("num", "Veľké číslo alebo text (prázdne = slová v knihe)", nf(st.tw)) + t("label", "Pod tým", "slov v knihe") + t("text", "Doplnok (voliteľné)", "", 2)
+    : imgPick(true) + t("label", "Nad názvom (voliteľné)", "napr. Kapitola 3") + t("title", "Názov", "") + t("text", "Teaser (voliteľné)", "", 3);
+  hydrateImgs(box);
+  $$("[data-prk]", box).forEach(i => i.oninput = () => { P[i.dataset.prk] = i.value; changed(); });
+  $("#pImg", box)?.addEventListener("click", () => pickPromoImage(id => { c.img = id; changed(); again(); }));
+  $("#pImgNo", box)?.addEventListener("click", () => { delete c.img; changed(); again(); });
+  $("#pImgBg", box)?.addEventListener("change", ev => { c.imgBg = ev.target.checked; changed(); });
+}
+function promoCaption(c) {
+  const P = pOf(c), st = promoStats(), tags = (promo().tags || "").trim(), dt = typeof designText === "function" ? designText(c) : null;
+  const q0 = bookLang() === "en" ? ["“", "”"] : ["„", "“"];
+  if (dt && (dt.main || dt.all)) { const body = c.type === "quote" ? (dt.main ? q0[0] + dt.main.trim() + q0[1] + (P.attr ? "\n— " + P.attr : "") : "") : dt.all; return [body, tags].filter(Boolean).join("\n\n"); }
+  const q = bookLang() === "en" ? ["“", "”"] : ["„", "“"];
+  const body = c.type === "quote" ? (P.text ? q[0] + P.text.trim() + q[1] + (P.attr ? "\n— " + P.attr : "") : "")
+    : c.type === "today" ? tl("Dnes som napísala {x} slov.", nf(+P.num || st.todayW)) + (P.text ? " " + P.text : "")
+    : c.type === "month" ? tl("{x}: {x} slov za mesiac, {x} dní písania.", P.label || st.monthName, nf(+P.num || st.month), st.mdays)
+    : c.type === "mile" ? [P.num || nf(st.tw), P.label || tl("slov v knihe")].join(" ") + (P.text ? "\n" + P.text : "")
+    : [P.label, P.title].filter(Boolean).join(" · ") + (P.text ? "\n" + P.text : "");
+  return [body, tags].filter(Boolean).join("\n\n");
+}
+/* choose a picture: illustrations of the book, of chapters and scenes, catches, World photos */
+function pickPromoImage(done) {
+  const groups = [], p = promo();
+  if ((p.lib || []).length) groups.push([tl("Ilustrácie knihy"), p.lib.map(x => x.id)]);
+  const ch = []; walk(S.p.binder, n => { (n.imgs || []).forEach(x => ch.push(x.id)); }); if (ch.length) groups.push([tl("Kapitoly a scény"), ch]);
+  const cc = (p.catches || []).filter(k => k.img).map(k => k.img); if (cc.length) groups.push([tl("Úlovky"), cc]);
+  const ph = []; Object.values(S.ents).forEach(e => (e.photos || []).forEach(x => ph.push(x.id))); if (ph.length) groups.push([tl("Svet"), ph]);
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("Vybrať obrázok"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    ${groups.map(([n, ids]) => `<div class="grp"><span class="lbl">${esc(n)}</span><div class="pics">${[...new Set(ids)].map(id => `<button class="pic" data-ppick="${id}"><img data-img="${id}" alt=""></button>`).join("")}</div></div>`).join("") || `<p class="hint">${esc(tl("Zatiaľ nemáš žiadne obrázky."))}</p>`}
+    <div class="btnrow"><button class="btn" id="ppUp">${I.plus}${esc(tl("Nahrať nový"))}</button></div>`, "ppick");
+  hydrateImgs(m.el);
+  $$("[data-ppick]", m.el).forEach(b => b.onclick = () => { m.close(); done(b.dataset.ppick); });
+  $("#ppUp", m.el).onclick = async () => { const got = await addPictures(await pickFiles(false)); if (!got.length) return; (p.lib = p.lib || []).push(...got); saveProject(); m.close(); done(got[0].id); };
+}
+</script>

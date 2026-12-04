@@ -135,6 +135,7 @@ function renderCenter() {
       <button class="btn sm ghost" data-cmd="center" title="Centrovať odsek">Na stred</button>
       <button class="btn sm ghost" data-cmd="quote" title="Citát / list">Citát</button>
       <button class="btn sm ghost" data-cmd="break" title="Vložiť oddeľovač scén">* * *</button>
+      <button class="btn icon ghost" id="edImg" title="${esc(tl("Vložiť obrázok alebo GIF do textu (aj pretiahnutím alebo Ctrl+V)"))}" aria-label="${esc(tl("Vložiť obrázok"))}">${I.img}</button>
       <span class="sep"></span><span class="edtools" id="edTools"></span><span class="sep"></span>
       <button class="btn icon ghost" id="focusBtn" title="Režim sústredenia (Esc pre návrat)">${I.focus}</button>
       <button class="btn icon ghost" id="inspBtn" title="Inšpektor" aria-pressed="${inspVisible()}">${I.panel}</button>
@@ -153,8 +154,8 @@ function renderCenter() {
   const save = debounce(() => { delete it._ph; saveItem(n.id); saveProject(); }, 300);
   edState = { dirty: false, commit() { it.html = cleanEditorHtml(ed.innerHTML); n.words = countWords(htmlToText(it.html)); n.chars = countChars(it.html); this.dirty = false; save.now(); } };
   const onInput = debounce(() => {
-    it.html = cleanEditorHtml(ed.innerHTML); n.words = countWords(htmlToText(it.html)); n.chars = countChars(it.html); edState.dirty = false;
-    updWc(); updateBinderCounts(n.id); touchDaily(); updateGoals(); save();
+    const w0 = n.words || 0; it.html = cleanEditorHtml(ed.innerHTML); n.words = countWords(htmlToText(it.html)); n.chars = countChars(it.html); edState.dirty = false;
+    updWc(); updateBinderCounts(n.id); touchDaily(n.words - w0); updateGoals(); save();
     const st = $("#inspStats"); if (st) st.innerHTML = statsHtml(n);
   }, 250);
   ed.addEventListener("input", ev => { if (!ev.inputType || ev.inputType.startsWith("insert")) smartQuote(); edState.dirty = true; if (!ed.firstElementChild && ed.textContent.trim()) { wrapLooseText(ed); } onInput(); });
@@ -173,6 +174,7 @@ function renderCenter() {
   $("#inspBtn").onclick = () => toggleInsp();
   $("#mobBinderBtn").onclick = () => { S.mobBinder = true; wsClass(); };
   edExtras(c, ed, n);
+  edPics(c, ed, n);
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("focus")) document.body.classList.remove("focus"); });
 function wrapLooseText(ed) { const t = ed.innerHTML; ed.innerHTML = "<p>" + t + "</p>"; const r = document.createRange(); r.selectNodeContents(ed.firstChild); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
@@ -218,7 +220,7 @@ function sanitizeHtml(html) {
   visit(d.body);
   return out.join("");
 }
-function cleanEditorHtml(h) { return h.replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "").replace(/<font[^>]*>|<\/font>/g, "").replace(/ style="(?!text-align: center;?")[^"]*"/g, "").replace(/<p><\/p>/g, ""); }
+function cleanEditorHtml(h) { return h.replace(/(<img\b[^>]*?)\s+src="[^"]*"/g, "$1").replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "").replace(/<font[^>]*>|<\/font>/g, "").replace(/ style="(?!text-align: center;?")[^"]*"/g, "").replace(/<p><\/p>/g, ""); }
 function updateBinderCounts(id) {
   // update the word count of the node and its ancestors in the binder
   let f = findNode(id);
@@ -254,6 +256,7 @@ function renderCork(c, n) {
     </div>`;
   $("#mobBinderBtn").onclick = () => { S.mobBinder = true; wsClass(); };
   $("#inspBtn").onclick = () => toggleInsp();
+  hydrateImgs(c);
   $$("[data-cv]", c).forEach(b => b.onclick = () => { S.corkView = b.dataset.cv; renderCork(c, n); });
   $("#corkCard")?.addEventListener("click", () => { S.corkCard = !S.corkCard; renderCenter(); });
   $("#kindSel").onchange = e => { n.kind = e.target.value; saveProject(); renderBinder(); renderCork(c, n); };
@@ -308,11 +311,14 @@ function renderInspector() {
       <div class="field"><span>Vystupujú / súvisí</span><div class="chips">${chips || '<span class="hint">Zatiaľ nič.</span>'}</div>
         <select class="inp" id="iAddEnt"><option value="">+ Pridať zo sveta…</option>${allEntOptions(n.ents || [])}</select></div>
     </div>
+    <div class="insp-sec" id="iMent"></div>
     <div class="insp-sec" id="iTime"></div>
     <div class="insp-sec">
       <label class="field"><span>Cieľ slov pre scénu</span><input class="inp mono" id="iTarget" type="number" min="0" step="100" value="${n.target || ""}" placeholder="napr. 2000"></label>
     </div>
+    <div class="insp-sec" id="iPics"></div>
     <div class="insp-sec"><label class="field"><span>Poznámky k scéne</span><textarea class="inp" id="iNotes" rows="4" placeholder="Nápady, otázky, čo treba overiť…">${esc(it?.notes || "")}</textarea></label></div>` : ""}
+    ${t ? "" : `<div class="insp-sec" id="iMent"></div><div class="insp-sec" id="iPics"></div>`}
     <div class="insp-sec" id="iBeat"></div>
     <div class="insp-sec" id="iThreads"></div>
     <div class="insp-sec" id="iSecrets"></div>
@@ -327,8 +333,10 @@ function renderInspector() {
         <select class="inp" id="mvTo"><option value="">Presunúť do…</option>${folderOptions(n.id)}</select></div>
     </div>
     <div class="insp-sec">${conf ? `<div class="confirm"><b>Zmazať „${esc(n.title)}“?</b><span>${t ? "Text scény sa natrvalo odstráni." : "Zmaže sa aj všetko, čo obsahuje."}</span><div class="btnrow"><button class="btn sm danger solid" id="delYes">Zmazať</button><button class="btn sm" id="delNo">Ponechať</button></div></div>`
-      : `<button class="btn sm danger" id="delAsk">${I.trash}Zmazať ${t ? "scénu" : n.kind === "part" ? "časť" : "kapitolu"}</button>`}</div>`;
+      : `${true ? `<button class="btn sm" id="toIdeas" title="${esc(tl("Vyberie ju z rukopisu do Poznámky → Nápady na scény. Odtiaľ ju kedykoľvek vrátiš na to isté miesto."))}">${I.cards}${esc(tl(t ? "Presunúť do nápadov" : n.kind === "part" ? "Presunúť časť do nápadov" : "Presunúť kapitolu do nápadov"))}</button> <button class="btn sm" id="toShelf" title="${esc(tl("Vyberie ju z knihy do Poznámky → Odložené. Nezmaže sa a kedykoľvek ju vrátiš na to isté miesto."))}">${esc(tl(t ? "Odložiť" : n.kind === "part" ? "Odložiť časť" : "Odložiť kapitolu"))}</button> ` : ""}<button class="btn sm danger" id="delAsk">${I.trash}Zmazať ${t ? "scénu" : n.kind === "part" ? "časť" : "kapitolu"}</button>`}</div>`;
   $("#inspClose").onclick = () => toggleInsp(false);
+  mountSceneMentions($("#iMent", el), n);
+  mountPics($("#iPics", el), () => n.imgs, () => (n.imgs = n.imgs || []), () => { if (!n.imgs.length) delete n.imgs; saveProject(); }, { label: "Obrázky", hint: t ? "Nálada scény, miesto, inšpirácia – pridaj, pretiahni sem alebo vlož (Ctrl+V). Do textu vložíš obrázok tlačidlom v lište editora." : "Nálada kapitoly, inšpirácia, mapa – pridaj, pretiahni sem alebo vlož (Ctrl+V)." });
   if (t) {
     const syn = $("#iSyn"); syn.oninput = () => { n.synopsis = syn.value; saveProject(); };
     const ic = $("#iCard"); if (ic) { ic.innerHTML = sceneCardHtml(n); bindSceneCard(ic, n); }
@@ -353,6 +361,8 @@ function renderInspector() {
   $("#mvUp").onclick = () => { const g = findNode(n.id); if (g.i > 0) { g.list.splice(g.i, 1); g.list.splice(g.i - 1, 0, n); saveProject(); renderBinder(); } };
   $("#mvDown").onclick = () => { const g = findNode(n.id); if (g.i < g.list.length - 1) { g.list.splice(g.i, 1); g.list.splice(g.i + 1, 0, n); saveProject(); renderBinder(); } };
   $("#mvTo").onchange = e => { const v = e.target.value; if (!v) return; const g = findNode(n.id); g.list.splice(g.i, 1); if (v === "__root") S.p.binder.push(n); else { const tg = findNode(v).n; tg.children.push(n); setOpen(tg, true); } saveProject(); renderBinder(); renderInspector(); toast("Presunuté."); };
+  $("#toShelf")?.addEventListener("click", () => { const d = moveNodeToIdeas(n.id, true); if (!d) return; renderBinder(); renderCenter(); renderInspector(); toast(tl("„{x}“ je odložené v Poznámky → Odložené. Späť ho vrátiš odtiaľ.", d.t || tl("Bez názvu"))); });
+  $("#toIdeas")?.addEventListener("click", () => { const d = moveNodeToIdeas(n.id); if (!d) return; renderBinder(); renderCenter(); renderInspector(); toast(tl("„{x}“ je v Poznámky → Nápady na scény. Späť ju vrátiš z nápadu.", d.t || tl("Bez názvu"))); });
   $("#delAsk")?.addEventListener("click", () => { S.confirm = { type: "node", id: n.id }; renderInspector(); });
   $("#delNo")?.addEventListener("click", () => { S.confirm = null; renderInspector(); });
   $("#delYes")?.addEventListener("click", () => deleteNode(n.id));

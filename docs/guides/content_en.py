@@ -1,7 +1,7 @@
 INSTALL = {
  "title": "Installation and sync",
  "subtitle": "How to install Kronikár on Windows, macOS and Android, where it stores your projects, and how to keep them identical on every device.",
- "meta_left": "Kronikár 1.35.1", "meta_right": "Guide 1 / 2",
+ "meta_left": "Kronikár 1.53", "meta_right": "Guide 1 / 2",
  "toc_title": "Contents", "hero": "home",
  "sections": [
   {"title": "What you need", "toc": "devices, files, browser", "blocks": [
@@ -134,7 +134,7 @@ INSTALL = {
 USAGE = {
  "title": "Writing with Kronikár",
  "subtitle": "Manuscript, world, maps, magical currents, relationships, time, notes and exporting your book – everything Kronikár can do, step by step.",
- "meta_left": "Kronikár 1.35.1", "meta_right": "Guide 2 / 2",
+ "meta_left": "Kronikár 1.53", "meta_right": "Guide 2 / 2",
  "toc_title": "Contents", "hero": "write",
  "sections": [
   {"title": "Overview", "toc": "sections, top bar, sample", "blocks": [
@@ -150,7 +150,7 @@ USAGE = {
    ]),
    ("h3", "Top bar"),
    ("table", ["Item", "What it does"], [
-     ["Today / Total", "daily and total word goal with a progress bar"],
+     ["Today / Total", "words written today (deleting does not take them back) and total words, each with its goal and a progress bar"],
      ["Magnifier", "**Search everywhere** – also {{Ctrl+K}}"],
      ["Sun / moon", "**Theme** – tap to switch Follow the system → Light → Dark; applies to this device only"],
      ["↻", "**Refresh** – saves pending edits, loads changes from other devices and redraws the page"],
@@ -167,6 +167,10 @@ USAGE = {
    ("ul", [
      "The manuscript is made of **parts**, **chapters** and **scenes**. Add them with [[+ Scene]], [[+ Chapter]] and [[+ Part]] at the bottom left or with the icons at the top.",
      "Change the order by dragging, or in the inspector with [[Up]], [[Down]] and [[Move to…]].",
+     "**Pasting text** (e.g. corrections from an AI chat): several paragraphs are pasted as separate paragraphs – never glued onto the paragraph with the cursor. A scene version is saved automatically before a longer paste.",
+     "**Text twice:** when part of a scene is in it twice (e.g. the corrected and the original version), a warning appears above the text – [[Show]] highlights both copies, [[Delete the 2nd copy]] / [[Delete the 1st copy]] removes the unwanted one (a version is saved first), [[Not a mistake]] hides it.",
+     "**The World beside the text:** in the side panel switch to the [[World]] tab. At the top are the entries of this scene or chapter (characters, places…); pick others from the list. The card is editable right there – select text in the manuscript and click ⤓ by a field, or drag it into a field. While the card is open, the window by the selected text also offers [[Into the card]] with a choice of field (handy on a phone).",
+     "**Inspector sections** (synopsis, characters, notes, sticky notes…) fold with ▾ above the section on the right and stay folded for the next scene or chapter. Drag them by ⋮⋮ to another place; [[Order and hide sections]] at the bottom of the panel sorts or hides them – separately for scenes, chapters and parts.",
      "The coloured dot next to a scene is its status, the number on the right its word count, the number in a beige box the open sticky notes.",
      "Scenes placed directly in a part (not in a chapter) belong to the part – they are not numbered as chapters and are printed right after the part title.",
      "[[Search the manuscript]] searches titles, synopses and text.",
@@ -176,6 +180,7 @@ USAGE = {
      ["[[B]] / [[I]]", "bold / italic ({{Ctrl+B}} / {{Ctrl+I}})"],
      ["[[Centre]] / [[Quote]]", "centred paragraph / letter or quotation"],
      ["[[* * *]]", "scene break"],
+     ["Picture", "inserts a **picture or GIF right into the text** (also by dragging or {{Ctrl+V}}); double-click to enlarge. Pictures in the text are not exported into the book."],
      ["[[Repetitions]]", "highlights words repeated close together (20–150 words), also in other forms"],
      ["Speaker", "**read aloud** from the cursor with the sentence highlighted (on Android with the phone's voice)"],
      ["Stopwatch", "**writing sprint** of 10–45 minutes, optionally with a word goal; results in Project"],
@@ -201,12 +206,14 @@ USAGE = {
      ["Narrator (POV)", "whose point of view the scene is told from"],
      ["Setting", "a place from the World"],
      ["Appearing / related", "World entries present in the scene"],
+     ["Mentioned in the text", "World entries the scene's text mentions (by name, name forms and nicknames; characters also by part of the name), grouped by category with a count; [[+]] adds the entry to Appearing / related; for a chapter, across all its scenes"],
      ["Time of the scene", "when it happens, in your world's calendar; shows the season, holiday and full or new moon"],
      ["Ages of characters", "how old those present are; warns when someone is not born yet or no longer alive"],
      ["Events from the World", "own events of entries linked to this scene"],
      ["Plot beat", "a beat from a plot template (e.g. three-act structure)"],
      ["Plot threads", "what is set up here and what is paid off"],
      ["Who knows what", "who of those present already knows which secret"],
+     ["Pictures", "mood, place, inspiration – pictures and GIFs for a scene or a chapter; add, drag or paste ({{Ctrl+V}}), click to enlarge"],
      ["Word goal, notes, sticky notes, links", "working material for the scene"],
      ["Scene versions", "[[Save version]] before a rewrite, compare with the current text, restore"],
      ["Include in export", "untick it and the scene is left out of the book"],
@@ -247,7 +254,7 @@ USAGE = {
    ("fig", "world", "World: categories, list and a character entry."),
    ("h3", "Categories"),
    ("ul", [
-     "Built in: lands and places, **maps**, characters, races and peoples, religions, **mythology** (gods, deified heroes, saints, spirits, beings, a world tree…), magic, **magical currents**, houses and factions, artefacts, **glossary** (invented words with pronunciation and meaning), history and events, notes.",
+     "Built in: lands and places, **maps**, characters, **races** (biology, lifespan, abilities), **peoples** (tribes, empires, culture, language – linked to a race), religions, **mythology** (gods, deified heroes, saints, spirits, beings, a world tree…), magic, **magical currents**, houses and factions, artefacts, **glossary** (invented words with pronunciation and meaning), history and events, notes.",
      "[[New category]] – your own category with a name, colour and fields.",
    ]),
    ("h3", "The list of entries"),
@@ -274,6 +281,8 @@ USAGE = {
    ("ul", [
      "Category, **status** (No status / Sketch / In progress / Done), key field and category picker.",
      "Photo (tap to add or open), **name** and **in one sentence** who or what it is.",
+     "The double arrow on the right of a card section's heading (Properties, Notes…) – or a click on the heading – **rolls it up** or unrolls it; [[Roll up all]] next to [[Arrange]] does all at once. Remembered on this device for all entries.",
+     "**Pin:** ☆ in the corner of an entry in the list (or by the name on the card) pins it to the top – pinned entries always come first and the [[★ Pinned]] filter shows only them. They also appear in the World side panel of the manuscript.",
      "[[Arrange]] – order and hide the sections for the whole category. [[Show in Relations]] opens the entry in the relationship network.",
    ]),
    ("h3", "Properties and fields"),
@@ -345,6 +354,7 @@ USAGE = {
    ("fig", "graph", "The relationship network."),
    ("ul", [
      "[[Network]] – the whole world at once, node size by number of links. [[In time]] with a year slider fades out what does not exist in that year.",
+     "**Focus on** – pick an entry (e.g. a place) to see only it and what is linked to it; [[1]] directly linked, [[2]] one step further. On the right, **Link several at once**: choose a category (e.g. Characters), tick several and link them with one relationship (e.g. *lives in*). You can also focus from the side panel of a selected entry.",
      "[[Tree]] – from one root (e.g. a land → its characters → their faith and magic).",
      "[[Family tree]] – builds itself from *father, mother, son, daughter, sibling, husband / wife* relationships (also between deities). Give your own relationships a family meaning on the right. [[Save as image]].",
      "Colour filters hide categories, [[Relationship labels]] and [[Past relationships]] switch labels and past links on. [[Connect]] – click two entries and name the relationship.",
@@ -360,6 +370,15 @@ USAGE = {
      "**Warnings**: a character in two places at once, before birth or after death. [[No time]] lists what has no time yet.",
      "[[Book’s story]], [[Refresh]] and zoom +/–.",
    ]),
+   ("h3", "Plan – give chapters their time by dragging"),
+   ("fig", "plan", "Plan: drag a chapter onto a month."),
+   ("ul", [
+     "[[Plan]] shows chapters on the left and years split into months on the right.",
+     "**Drag** a chapter or a scene onto a month (or onto a year row) – its scenes get that time. On a phone, tap the chapter and then the month.",
+     "[[Only scenes without a time]] keeps scenes that already have a time. [[Undo]] takes back the last changes.",
+     "The pencil ✎ next to a chapter – exact **from – to**; the scenes can be **spread month by month** or all get the whole period. [[Clear time]] removes it.",
+     "Set the range of years at the top ([[Years from]] / to, [[+ next year]]).",
+   ]),
   ]},
   {"title": "Notes and scene ideas", "toc": "sticky notes, ideas, dictation", "blocks": [
    ("fig", "notes", "Sticky notes."),
@@ -367,11 +386,16 @@ USAGE = {
      "[[New note]] – a note with a category (To work in, Idea, Check, Fix, Question – or your own via [[Categories]]).",
      "Attach a note to chapters, scenes, **characters and other World entries**. Filter the board by chapter or by character.",
      "Tick = done; [[Hide done]].",
+     "[[On paper]] – print notes (and scene ideas) with a box to tick and lines to write on, or save them as **TXT**. Choose which (by the filter, open, all), grouping (by category, or by chapter and character in book order) and the number of lines. The print window also offers Save as PDF.",
+     "The double arrow **rolls up** a note to a few lines (its links shown on one line); [[Roll up all]] / [[Unroll all]] at once – the board has no more steps. Clicking into the text unrolls it.",
+     "The picture icon on a note adds a **picture or GIF**; you can also drag it onto the note or paste it ({{Ctrl+V}}).",
    ]),
    ("h3", "Scene ideas"),
    ("ul", [
      "Longer drafts kept outside the book: title, text, kind (for later / flashback), status, chapter, characters and places, story time.",
      "One button puts it **into the manuscript as a scene** – with its text, characters, place and time. The idea stays marked as used.",
+     "**Set aside:** in the inspector of a scene, chapter or part, [[Set aside]] takes it out of the book (nothing is deleted) into Notes → [[Set aside]]. It is not in the manuscript, the word count or the export; a [[Set aside]] link is also under the structure of the manuscript. Put it back to its place with Put back into the manuscript…; [[Move to scene ideas]] turns it into a scene idea.",
+     "**From the manuscript to ideas:** in the inspector of a scene, chapter or a whole part, [[Move to ideas]]. A part moves with its chapters (big headings) and scenes (small headings) and goes back with [[Put back into the manuscript as a part…]]. A chapter moves whole – its scenes under headings – and the idea remembers which part it was in. [[Put back into the manuscript as a chapter…]] returns it to the same place (or elsewhere); scenes keep their status, characters, story time and links.",
      "Ideas for a character show in its entry, ideas for a chapter in its inspector.",
    ]),
    ("fig", "ideas", "Scene ideas."),
@@ -394,6 +418,7 @@ USAGE = {
      ["Other", "Markdown and project backup (with images and versions)"],
    ]),
    ("ul", [
+     "With a save folder chosen, exports go to its `exporty` subfolder on both computer and phone (without one, a **The file is ready** dialog offers [[Download]] and [[Save as…]]).",
      "**EPUB** for e-readers (Kindle via Send to Kindle, Kobo, PocketBook, Apple Books).",
      "**Book appendices** – maps and a list of characters at the beginning, family tree and glossary at the end.",
      "**Typesetting** – page size, font, line spacing, margins, chapter numbering, quotation marks in export, scene break, running head, contents. **Detailed typesetting** and [[Save as template]].",
@@ -402,15 +427,64 @@ USAGE = {
    ("fig", "export2", "Typesetting, front matter and book appendices."),
    ("warn", "Check the guidelines", "Manuscript requirements differ between publishers. The templates cover common conventions – always read the specific guidelines."),
   ]},
+  {"title": "Promo – pictures for social media", "toc": "catches, illustrations, cards, Canva", "blocks": [
+   ("lead", "The Promo section helps you make simple pictures and texts for Instagram and other networks – no graphics program needed. Everything stays with you."),
+   ("h3", "Catches"),
+   ("ul", [
+     "In the manuscript, select a sentence or paragraph and click [[For social media]] in the little panel (for a short selection, [[Save for social media]]). The passage is saved with its chapter; [[For social media · spoiler]] marks it as a spoiler.",
+     "In Promo, [[Add]] – your own text (an idea for a post, a teaser, a question) and optionally a picture.",
+     "On a catch: [[Into a picture]], [[Copy]], mark it [[Used]] or [[Spoiler]]. Filters Unused / Used / Quotes / Pictures.",
+   ]),
+   ("h3", "Illustrations"),
+   ("ul", [
+     "**Book illustrations** – cover, maps, the mood of the book; upload, drag or paste ({{Ctrl+V}}).",
+     "**Chapter illustrations** – [[Add an illustration to a chapter…]] or in the chapter inspector (Pictures). Click one to put it into a picture with the chapter title.",
+   ]),
+   ("h3", "Picture for social media"),
+   ("table", ["Option", "Choices"], [
+     ["Type", "Quote, Today's writing, Month (chart by day, writing days, streak), Milestone, Illustration"],
+     ["Format", "Square 1080×1080, Portrait 1080×1350, Story 1080×1920"],
+     ["Background", "style Parchment, Night, Clean, Chronicle; your own two colours and accent; a background picture with darkening; vignette, frame, stars"],
+     ["Signature", "a layer with the book title and your account (set the account in Promo settings)"],
+   ]),
+   ("ul", [
+     "[[Save PNG]] (to the `exporty` folder), [[Copy picture]] to the clipboard, [[Copy caption]] – the post text with your hashtags.",
+     "For Canva: [[Background only]] or [[Text only (transparent)]] – put them together your own way.",
+   ]),
+   ("h3", "Editing the picture – layers"),
+   ("ul", [
+     "Every text, line, ornament, chart and picture is a **layer**. Click it right on the picture and **drag** it (mouse or finger); the blue dot at the bottom right resizes it. It snaps to the centre.",
+     "For the selected layer change the **text**, **font** (style font, Literata, EB Garamond, Cormorant, Cinzel, Raleway), size, **B** / *I* / CAPS, alignment, width, line height, spacing, **colour** and opacity.",
+     "Put numbers from Kronikár into a text, e.g. `{dnes}` (today), `{mesiac}` (month), `{spolu}` (total), `{ciel%}`, `{seria}`, `{kniha}`, `{ucet}` – always filled in up to date.",
+     "**My backgrounds** – [[Upload]] a picture or [[Save this background]]; they are offered for every picture, ★ = default for new pictures. Turn the signature off in Promo settings.",
+     "**Guides:** while dragging, a layer snaps with its edge or middle to the centre of the picture, the margins, thirds and other layers (blue line = picture, pink = another layer). {{Alt}} = no snapping. [[Align on the picture]] buttons move it to a margin or the centre.",
+     "**Picture drafts** – every picture you edit is kept as a draft (name, status In progress / Finished / Posted, date). Click to open, ⧉ duplicates, × deletes. [[New picture]] starts again.",
+     "↶ ↷ or {{Ctrl+Z}} / {{Ctrl+Y}} – undo and redo.",
+     "**Plan:** set a [[Post on]] date for a draft; [[Calendar]] shows the month and pictures due today (or overdue) appear at the top of Promo.",
+     "**Carousel:** [[Carousel – next slide]] or [[Split passage]] (a long passage on several slides with page numbers). [[Save PNG]] saves every slide.",
+     "**My templates:** [[Save as template]] keeps the look; [[Apply]] applies it to another picture of the same type, ★ = default for new ones.",
+     "[[Layers]]: order ↑↓, hide, duplicate, delete; add [[Text]], [[Picture]], [[Line]], [[Ornament]]. Arrow keys move, {{Delete}} removes. [[Reset template]] starts again.",
+   ]),
+  ]},
   {"title": "Project and settings", "toc": "language, quotes, goals, statistics", "blocks": [
    ("fig", "stats", "The Project section."),
    ("ul", [
      "**Theme** – follow the system, light or dark (separately on each device).",
+     "**Continue where I stopped** – on start, the last book opens on the same scene with the cursor where you were writing (also after a restart; each device remembers its own). If you last went to the home screen, it starts there. Turn it off in Project.",
      "**App language** – Slovak or English. It changes only the app's texts, not your manuscript or anything you wrote.",
      "**Quotation marks while writing** and [[Change quotation marks in the whole manuscript to…]]",
      "**Goals** – total words and words per day.",
      "**Statistics** – words, standard pages, scenes, entries, links, a 30-day writing chart, **writing sprints**.",
      "[[Download backup]] – the whole project as `.json`, with images.",
+   ]),
+   ("h3", "AI helper (optional)"),
+   ("ul", [
+     "**Off** by default – without it there is no AI button in Kronikár and nothing is sent anywhere. Turn it on in Project: [[Turn on the AI helper]].",
+     "**Provider:** Claude, Gemini, OpenAI (your own API key, paid by use) or a **local model on your PC** – Ollama, LM Studio or another OpenAI-compatible server; [[Load models]] lists the models you have installed (Gemma, Llama, Qwen…).",
+     "The key stays **on this device only** – not in the book folder, sync or backups. [[Disconnect]] removes it. [[Test the connection]] checks everything works.",
+     "Training: through the API, Anthropic and OpenAI (by default) do not use it; **Gemini only with a paid API tier** (with a free key Google may use the text; a Gemini app subscription is not enough). A local model sends nothing out.",
+     "**World → AI: from the manuscript** – choose chapters and categories; the AI suggests facts for the cards (with a quote and chapter) and new entries. Only what you tick is written; disagreements with a card are red and off.",
+     "Monthly usage and an optional **monthly token limit** are in the settings.",
    ]),
   ]},
   {"title": "On a phone", "toc": "what is different", "blocks": [

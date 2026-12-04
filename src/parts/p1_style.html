@@ -9,7 +9,7 @@
   --bg:#E8EBEF; --panel:#F6F7F9; --paper:#FFFFFF; --ink:#1B2130; --ink-2:#596276; --ink-3:#8790A1;
   --line:#D3D8E0; --line-2:#E3E7EC; --hover:#EDF0F3;
   --accent:#2E6B66; --accent-ink:#FFFFFF; --accent-soft:#D8EAE6; --danger:#A33A3A; --danger-soft:#F6E1E1; --warn:#946812;
-  --c-krajina:#4A7A3A; --c-mapa:#7C6A3E; --c-postava:#35589C; --c-rasa:#B0457A; --c-nabozenstvo:#86529A; --c-bozstvo:#4F55C9; --c-magia:#B4592A; --c-frakcia:#9C3550; --c-predmet:#94761A; --c-udalost:#3F7889; --c-poznamka:#646A75; --c-pojem:#7A5C8E; --c-prud:#2B7A9B;
+  --c-krajina:#4A7A3A; --c-mapa:#7C6A3E; --c-postava:#35589C; --c-rasa:#B0457A; --c-narod:#2E8A6E; --c-nabozenstvo:#86529A; --c-bozstvo:#4F55C9; --c-magia:#B4592A; --c-frakcia:#9C3550; --c-predmet:#94761A; --c-udalost:#3F7889; --c-poznamka:#646A75; --c-pojem:#7A5C8E; --c-prud:#2B7A9B;
   --st-napad:#8790A1; --st-koncept:#B4802A; --st-revizia:#3F7889; --st-hotovo:#3E8A4E;
   --shadow:0 1px 2px rgba(20,30,45,.06),0 4px 14px rgba(20,30,45,.06);
   --f-display:"Literata",Georgia,"Times New Roman",serif;
@@ -21,7 +21,7 @@
   --bg:#101318; --panel:#161A21; --paper:#1B2028; --ink:#E3E6EB; --ink-2:#9BA4B3; --ink-3:#6D7686;
   --line:#2A303A; --line-2:#222831; --hover:#1F242D;
   --accent:#72B8AD; --accent-ink:#0D1513; --accent-soft:#1D3431; --danger:#E07B7B; --danger-soft:#3A2020; --warn:#D9A74A;
-  --c-krajina:#86B874; --c-mapa:#CDB27A; --c-postava:#7FA3E6; --c-rasa:#E58AB6; --c-nabozenstvo:#C394D4; --c-bozstvo:#A3A8F2; --c-magia:#E9935F; --c-frakcia:#E07A93; --c-predmet:#D8B858; --c-udalost:#7EBBCB; --c-poznamka:#A2A8B3; --c-pojem:#C3A2D6; --c-prud:#7CC3E0;
+  --c-krajina:#86B874; --c-mapa:#CDB27A; --c-postava:#7FA3E6; --c-rasa:#E58AB6; --c-narod:#6FD0AE; --c-nabozenstvo:#C394D4; --c-bozstvo:#A3A8F2; --c-magia:#E9935F; --c-frakcia:#E07A93; --c-predmet:#D8B858; --c-udalost:#7EBBCB; --c-poznamka:#A2A8B3; --c-pojem:#C3A2D6; --c-prud:#7CC3E0;
   --st-napad:#6D7686; --st-koncept:#D9A74A; --st-revizia:#7EBBCB; --st-hotovo:#79C287;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark;
 }}
@@ -29,7 +29,7 @@
   --bg:#101318; --panel:#161A21; --paper:#1B2028; --ink:#E3E6EB; --ink-2:#9BA4B3; --ink-3:#6D7686;
   --line:#2A303A; --line-2:#222831; --hover:#1F242D;
   --accent:#72B8AD; --accent-ink:#0D1513; --accent-soft:#1D3431; --danger:#E07B7B; --danger-soft:#3A2020; --warn:#D9A74A;
-  --c-krajina:#86B874; --c-mapa:#CDB27A; --c-postava:#7FA3E6; --c-rasa:#E58AB6; --c-nabozenstvo:#C394D4; --c-bozstvo:#A3A8F2; --c-magia:#E9935F; --c-frakcia:#E07A93; --c-predmet:#D8B858; --c-udalost:#7EBBCB; --c-poznamka:#A2A8B3; --c-pojem:#C3A2D6; --c-prud:#7CC3E0;
+  --c-krajina:#86B874; --c-mapa:#CDB27A; --c-postava:#7FA3E6; --c-rasa:#E58AB6; --c-narod:#6FD0AE; --c-nabozenstvo:#C394D4; --c-bozstvo:#A3A8F2; --c-magia:#E9935F; --c-frakcia:#E07A93; --c-predmet:#D8B858; --c-udalost:#7EBBCB; --c-poznamka:#A2A8B3; --c-pojem:#C3A2D6; --c-prud:#7CC3E0;
   --st-napad:#6D7686; --st-koncept:#D9A74A; --st-revizia:#7EBBCB; --st-hotovo:#79C287;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark;
 }
@@ -148,6 +148,16 @@ select.inp.langsel{width:auto;flex:none;min-width:58px;padding:4px 6px;font-size
 .ecard .mapbadge{position:absolute;right:9px;bottom:8px;display:inline-flex;gap:2px;align-items:center;font:600 10.5px var(--f-mono);color:var(--ink-3)}
 .ecard .mapbadge svg{width:11px;height:11px}.ecard .mapbadge.none{color:var(--warn)}
 .ecard .es{padding-right:22px}
+/* 1.49: pinned entries */
+.ecard .estar{position:absolute;top:5px;right:6px;width:22px;height:22px;display:grid;place-items:center;border-radius:5px;font-size:15px;line-height:1;color:var(--ink-3);opacity:0;cursor:pointer;transition:opacity .12s}
+.ecard:hover .estar,.ecard .estar:focus-visible,.ecard .estar.on{opacity:1}
+@media (hover:none){.ecard .estar{opacity:.45}}
+.ecard .estar.on{color:#D4A72C}
+.ecard .estar:hover{background:color-mix(in srgb,#D4A72C 18%,transparent);color:#D4A72C}
+.ecard .nbadge{right:32px!important}
+.ecard .en{padding-right:20px}
+.estarsep{font:600 10.5px var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);padding:6px 2px 0}
+.estarbtn{font-size:17px;color:var(--ink-3)}.estarbtn.on{color:#D4A72C}
 .mapmissing{display:flex;gap:6px;align-items:center;color:var(--warn)}.mapmissing svg{width:15px;height:15px;flex:none}
 .mapadd{grid-template-columns:minmax(0,1fr) auto!important;margin-top:8px}
 .mythf{display:flex;flex-wrap:wrap;gap:5px;margin:4px 10px 2px}.mythf:empty{display:none}.mythf .ncat{padding:3px 9px;font-size:12px}

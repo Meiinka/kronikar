@@ -56,6 +56,8 @@ function convertQuotesHtml(html, from, to) {
 }
 /* html prepared for export in the quote style chosen in Export */
 function exportHtml(html) {
+  /* pictures in the text are working material – they do not go into the book */
+  html = String(html || "").replace(/<p[^>]*>\s*(?:<img[^>]*>\s*)+(?:<br>\s*)?<\/p>/g, "").replace(/<img[^>]*>/g, "");
   const want = S.p?.exp?.quotes;
   if (!want || want === "text") return html;
   return convertQuotesHtml(html, quoteStyle(), want);

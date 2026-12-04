@@ -148,8 +148,39 @@ function renderStats(main) {
 }
 
 /* ================= boot ================= */
+/* start-up: every step has a time limit, so a slow or stuck folder (OneDrive offline, a file that cannot be read…) never leaves Kronikár on the loading screen */
+const BOOT = { step: "", errors: [], done: false };
+function bootStep(msg) { BOOT.step = msg; const l = document.querySelector("#app > .loading"); if (l) l.innerHTML = esc(tl("Otváram kroniky…")) + `<small style="display:block;margin-top:8px;font-size:12px;opacity:.65">${esc(msg)}</small>`; }
+const bootTO = (p, ms, name) => Promise.race([Promise.resolve().then(() => p), new Promise((_, rej) => setTimeout(() => rej(new Error(tl("Krok „{x}“ trvá príliš dlho", name))), ms))]);
+function bootFail(e) {
+  const app = $("#app"); if (!app) return; console.error(e);
+  app.innerHTML = `<div class="loading" style="max-width:560px;margin:auto;text-align:left;display:flex;flex-direction:column;gap:10px;padding:24px">
+    <b style="font-size:17px">${esc(tl("Kronikár sa nepodarilo otvoriť"))}</b>
+    <span>${esc(tl("Tvoje knihy sú v poriadku – sú v prehliadači aj v priečinku s knihami. Toto je chyba pri spúšťaní."))}</span>
+    <code style="font-size:12px;white-space:pre-wrap;background:rgba(127,127,127,.12);padding:8px;border-radius:6px">${esc((BOOT.step ? "[" + BOOT.step + "] " : "") + String(e && (e.stack || e.message) || e).slice(0, 900))}</code>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="location.reload()">${esc(tl("Skúsiť znova"))}</button><button class="btn" onclick="try{sessionStorage.setItem('kronikar:nosync','1')}catch{};location.reload()">${esc(tl("Otvoriť bez priečinka"))}</button></div>
+    <span class="hint">${esc(tl("„Otvoriť bez priečinka“ spustí Kronikár s knihami uloženými v prehliadači; priečinok sa pripojí znova pri ďalšom spustení. Pošli mi text chyby vyššie."))}</span></div>`;
+}
+window.addEventListener("error", ev => { if (!BOOT.done) BOOT.lastErr = ev.error || ev.message; });
+/* last safety net: still on the loading screen after 45 s → say why instead of waiting forever */
+setTimeout(() => { if (!BOOT.done && document.querySelector("#app > .loading")) bootFail(BOOT.lastErr || new Error(tl("Spúšťanie trvá príliš dlho.") + (BOOT.errors.length ? " " + BOOT.errors.join(" · ") : ""))); }, 45000);
+window.addEventListener("unhandledrejection", ev => { if (!BOOT.done) console.warn("boot rejection", ev.reason); });
 (async function init() {
-  try { await Store.init(); await loadUserTpls(); await Sync.init(); await loadProjects(); if (Sync.state === "ok") await Sync.pull(); } catch (e) { console.error(e); }
-  render();
+  let noSync = false; try { noSync = sessionStorage.getItem("kronikar:nosync") === "1"; sessionStorage.removeItem("kronikar:nosync"); } catch { }
+  const run = async (name, fn, ms) => { bootStep(name); try { await bootTO(fn(), ms, name); } catch (e) { console.warn("boot", name, e); BOOT.errors.push(name + ": " + (e && e.message || e)); } };
+  await run(tl("úložisko"), () => Store.init(), 8000);
+  await run(tl("šablóny"), () => loadUserTpls(), 5000);
+  if (!noSync) await run(tl("priečinok s knihami"), () => Sync.init(), 8000);
+  await run(tl("zoznam kníh"), () => loadProjects(), 8000);
+  if (!noSync && Sync.state === "ok") {
+    bootStep(tl("načítavam knihy z priečinka"));
+    const pull = Sync.pull();
+    try { await bootTO(pull, 20000, tl("načítanie z priečinka")); }
+    catch (e) { BOOT.errors.push(String(e.message || e)); setTimeout(() => toast(tl("Priečinok s knihami sa načítava pomaly (OneDrive?) – zatiaľ pracuješ s verziou v prehliadači, dočíta sa na pozadí.")), 800);
+      pull.then(async () => { await loadProjects().catch(() => { }); if (S.view === "home") render(); }).catch(err => console.warn("late pull", err)); }
+  }
+  bootStep(tl("zobrazujem"));
+  try { render(); BOOT.done = true; } catch (e) { bootFail(e); }
+  if (BOOT.errors.length) console.warn("boot problems", BOOT.errors);
 })();
 </script>

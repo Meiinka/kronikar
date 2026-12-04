@@ -80,8 +80,8 @@ Object.assign(Sync, {
     try { const dir = await this.bookDir(pid, "", false); if (dir) await this.removePath(dir, this.imgPath(id)); } catch { }
   },
   /* pictures added while no folder was connected (or before 1.9) go to the folder on the next full sync */
-  async syncImages(pid, dir, ents) {
-    const want = entImageIds(ents); if (!want.size) return;
+  async syncImages(pid, dir, L) {
+    const want = typeof bookImageIds === "function" && L && L.doc ? bookImageIds(L) : entImageIds(L && L.ents ? L.ents : L); if (!want.size) return;
     const have = new Set();
     try { const d = await dir.getDirectoryHandle("obrazky"); for await (const [name] of d.entries()) have.add(name); } catch { }
     for (const id of want) {
@@ -91,9 +91,9 @@ Object.assign(Sync, {
     }
   },
 });
-async function backupImages(ents) {
+async function backupImages(L) {
   const out = {};
-  for (const id of entImageIds(ents)) { const b = await IMG.blob(id).catch(() => null); if (b) out[id] = await blobToB64(b); }
+  for (const id of (L && L.doc && typeof bookImageIds === "function" ? bookImageIds(L) : entImageIds(L && L.ents ? L.ents : L))) { const b = await IMG.blob(id).catch(() => null); if (b) out[id] = await blobToB64(b); }
   return out;
 }
 async function restoreImages(images) {

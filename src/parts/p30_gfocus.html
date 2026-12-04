@@ -1,0 +1,73 @@
+<style>
+/* ---- 1.40: focus the relationship network on one entry ---- */
+.gfocus{display:inline-flex;align-items:center;gap:6px}
+.gfocus select{width:auto;max-width:210px;padding:4px 8px}
+.gfocus .seg button{padding:4px 8px}
+.gfx{border:1px solid var(--accent);border-radius:9px;padding:9px 11px;display:flex;flex-direction:column;gap:7px;background:color-mix(in srgb,var(--accent) 6%,var(--paper))}
+.gfx .co-list{max-height:240px;overflow:auto}
+.gfx .co-row{padding:3px 6px}
+</style>
+<script>
+/* ================= Relations → focus: one entry and what is linked to it (1 or 2 steps), laid out in rings ================= */
+function focusSet() {
+  const g = S.graph; if (!g.focus || !S.ents[g.focus] || g.mode !== "net") return null;
+  const links = (S.p.links || []).filter(l => S.ents[l.a] && S.ents[l.b] && (g.showPast !== false || !l.past));
+  const adj = {}; links.forEach(l => { (adj[l.a] = adj[l.a] || []).push(l.b); (adj[l.b] = adj[l.b] || []).push(l.a); });
+  const ring = { [g.focus]: 0 }; let front = [g.focus];
+  for (let d = 1; d <= (g.depth || 1); d++) { const next = []; front.forEach(id => (adj[id] || []).forEach(o => { if (ring[o] == null && !g.off.has(S.ents[o].cat)) { ring[o] = d; next.push(o); } })); front = next; }
+  return ring;
+}
+function layoutFocus(ring) {
+  const g = S.graph, c = G.byId[g.focus]; if (!c) return;
+  c.x = 0; c.y = 0;
+  const catI = id => CATS.findIndex(x => x.id === S.ents[id].cat), byName = (a, b) => catI(a.id) - catI(b.id) || (a.e.name || "").localeCompare(b.e.name || "", "sk");
+  const r1 = G.nodes.filter(n => ring[n.id] === 1).sort(byName), R1 = Math.max(190, r1.length * 34 / (2 * Math.PI));
+  r1.forEach((n, i) => { const a = -Math.PI / 2 + i / Math.max(1, r1.length) * Math.PI * 2; n.x = Math.cos(a) * R1; n.y = Math.sin(a) * R1; n.ang = a; });
+  /* second ring: next to the first-ring entry it hangs on */
+  const r2 = G.nodes.filter(n => ring[n.id] === 2); if (!r2.length) return;
+  const parentOf = n => { const ed = G.edges.find(ed => (ed.s === n && ring[ed.t.id] === 1) || (ed.t === n && ring[ed.s.id] === 1)); return ed ? (ed.s === n ? ed.t : ed.s) : null; };
+  r2.forEach(n => { n.par = parentOf(n); });
+  r2.sort((a, b) => (a.par?.ang ?? 0) - (b.par?.ang ?? 0) || byName(a, b));
+  const R2 = Math.max(R1 + 190, r2.length * 30 / (2 * Math.PI));
+  r2.forEach((n, i) => { const a = n.par ? n.par.ang : 0, spread = Math.min(.9, 6 / Math.max(1, r2.filter(x => x.par === n.par).length)), k = r2.filter(x => x.par === n.par).indexOf(n), m = r2.filter(x => x.par === n.par).length;
+    const aa = a + (k - (m - 1) / 2) * spread * (R1 / R2) * .9; n.x = Math.cos(aa) * R2; n.y = Math.sin(aa) * R2; });
+}
+function gFocusTools() {
+  const g = S.graph; if (g.mode !== "net") return "";
+  return `<span class="gfocus"><span class="hint">${esc(tl("Zamerať na"))}</span><select class="inp" id="gFocus"><option value="">${esc(tl("— celý svet —"))}</option>${allEntOptions().replace(`value="${g.focus}"`, `value="${g.focus}" selected`)}</select>${g.focus && S.ents[g.focus] ? `<span class="seg" role="group" aria-label="${esc(tl("Okruh"))}"><button data-gd="1" class="${(g.depth || 1) === 1 ? "on" : ""}" title="${esc(tl("Len priamo prepojené"))}">1</button><button data-gd="2" class="${g.depth === 2 ? "on" : ""}" title="${esc(tl("Aj to, čo je prepojené s nimi"))}">2</button></span><button class="btn sm ghost" id="gFocusOff" title="${esc(tl("Zrušiť zameranie"))}">×</button>` : ""}</span>`;
+}
+function bindGFocus(main) {
+  const g = S.graph, again = () => { g.fitted = false; renderGraph(main); };
+  $("#gFocus", main)?.addEventListener("change", ev => { g.focus = ev.target.value || null; g.sel = null; again(); });
+  $$("[data-gd]", main).forEach(b => b.onclick = () => { g.depth = +b.dataset.gd; again(); });
+  $("#gFocusOff", main)?.addEventListener("click", () => { g.focus = null; again(); });
+}
+/* side panel in focus: link many entries to the focused one at once (e.g. people to a place) */
+function gFocusPanel(el) {
+  const g = S.graph, f = S.ents[g.focus]; if (!f) return false;
+  const linked = new Set(entLinks(f.id).map(l => l.a === f.id ? l.b : l.a));
+  const cat = g.fxCat || (f.cat === "postava" ? "krajina" : "postava");
+  const cand = entsBy(cat).filter(e => e.id !== f.id && !linked.has(e.id));
+  const n = G.nodes.length - 1;
+  el.innerHTML = `<div style="--cc:${catColor(f.cat)}"><span class="badge">${esc(CAT[f.cat]?.one || "")}</span></div>
+    <h3 style="font-family:var(--f-display);font-size:22px;margin:0;line-height:1.2" class="no-tr">${esc(f.name || tl("Bez mena"))}</h3>
+    <p class="hint" style="margin:0">${esc(tl("Zobrazené: {x} prepojených záznamov. Farebnými filtrami hore skryješ kategórie, ktoré nechceš vidieť.", n))}</p>
+    <div class="btnrow"><button class="btn sm" id="gfOpen">${esc(tl("Otvoriť vo Svete"))}</button><button class="btn sm ghost" id="gfOff">${esc(tl("Zrušiť zameranie"))}</button></div>
+    <div class="gfx"><span class="lbl">${esc(tl("Pripojiť naraz"))}</span>
+      <select class="inp" id="gfCat">${CATS.filter(c => c.id !== "mapa").map(c => `<option value="${c.id}"${c.id === cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      ${cand.length ? `<div class="co-list">${cand.map(e => `<label class="chk co-row"><input type="checkbox" data-gfx="${e.id}"> <span class="no-tr">${esc(e.name || tl("Bez mena"))}</span>${keyFieldOf(e)?.v ? ` <small class="hint no-tr">${esc(keyFieldOf(e).v)}</small>` : ""}</label>`).join("")}</div>
+      <input class="inp" id="gfLabel" list="gfSug" placeholder="${esc(tl("Vzťah, napr. žije v"))}" autocomplete="off"><datalist id="gfSug">${relSuggest(cat, f.cat).map(s => `<option value="${esc(s)}">`).join("")}</datalist>
+      <div class="chips">${relSuggest(cat, f.cat).slice(0, 6).map(s => `<button class="chip link" data-gfs="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+      <span class="hint">${esc(tl("Smer: označené → vzťah → {x}", f.name || ""))}</span>
+      <button class="btn primary" id="gfGo">${I.link}${esc(tl("Prepojiť označené"))}</button>` : `<span class="hint">${esc(tl("Všetky záznamy tejto kategórie sú už prepojené."))}</span>`}</div>`;
+  $("#gfOpen", el).onclick = () => openEnt(f.id);
+  $("#gfOff", el).onclick = () => { g.focus = null; g.fitted = false; renderGraph($("#main")); };
+  $("#gfCat", el).onchange = ev => { g.fxCat = ev.target.value; renderGSide(); };
+  $$("[data-gfs]", el).forEach(b => b.onclick = () => { $("#gfLabel", el).value = b.dataset.gfs; });
+  $("#gfGo", el)?.addEventListener("click", () => {
+    const ids = $$("[data-gfx]:checked", el).map(c => c.dataset.gfx); if (!ids.length) { toast(tl("Nič nie je označené.")); return; }
+    relCheck($("#gfLabel", el).value.trim() || "súvisí s", cat, f.cat, label => { ids.forEach(id => S.p.links.push({ id: uid("l"), a: id, b: f.id, label })); saveProject(); buildGraph(); toast(tl("Prepojené: {x}", ids.length)); });
+  });
+  return true;
+}
+</script>

@@ -758,7 +758,7 @@ function renderExport(main) {
         <div class="spread">${previewPage(e.tpl, "open", { sample: sm })}${previewPage(e.tpl, "body", { sample: sm })}</div>
         <div class="statrow" style="grid-template-columns:repeat(3,1fr)"><div class="stat"><b>${nf(words)}</b><span>slov</span></div><div class="stat"><b>${nf(chars)}</b><span>znakov s medzerami</span></div><div class="stat"><b>${fmtNS(chars)}</b><span>normostrán</span></div></div>
       </div>
-      <div class="card"><h3>Stiahnuť</h3>
+      <div class="card"><h3>Stiahnuť</h3>${typeof Sync !== "undefined" && Sync.state === "ok" && !window.claude?.use ? `<p class="hint" style="margin:-4px 0 6px">${esc(tl("Súbory sa ukladajú do priečinka „{x}/exporty“.", Sync.name))}</p>` : ""}
         <div class="dlrows">
           <div class="dlrow"><div><b>Celá kniha</b><span>${ms ? "Titulná strana a text" : "Titulná strana, tiráž, venovanie, obsah a text"}</span></div><div class="dlb"><button class="btn sm primary" data-dl="full-pdf">${I.dl}PDF</button><button class="btn sm" data-dl="full-docx">${I.dl}Word</button><button class="btn sm" data-dl="full-epub">${I.dl}EPUB</button></div></div>
           <div class="dlrow"><div><b>Len text knihy</b><span>Kapitoly bez úvodných strán – napr. ukážka prvých kapitol</span></div><div class="dlb"><button class="btn sm" data-dl="text-pdf">${I.dl}PDF</button><button class="btn sm" data-dl="text-docx">${I.dl}Word</button><button class="btn sm" data-dl="text-epub">${I.dl}EPUB</button></div></div>
@@ -825,6 +825,7 @@ function renderExport(main) {
       st.textContent = "Hotovo – " + Math.max(1, Math.round(blob.size / 1024)) + " kB.";
       const ext = { pdf: [".pdf", "application/pdf"], docx: [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], epub: [".epub", "application/epub+zip"] }[fmt];
       await saveFile(base + suffix + ext[0], blob, ext[1]);
+      if (saveFile.where) st.textContent = saveFile.where;
     } catch (err) { console.error(err); st.textContent = "Nepodarilo sa: " + (err.message || err); }
     finally { $$("[data-dl]", main).forEach(x => x.disabled = false); }
   });

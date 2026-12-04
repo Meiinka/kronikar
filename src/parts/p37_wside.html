@@ -1,0 +1,116 @@
+<style>
+/* ---- 1.47: a World entry right beside the manuscript – copy from the text into its fields ---- */
+#insp .wsTabs{display:flex;gap:0;margin-bottom:2px;position:sticky;top:-14px;z-index:2;background:inherit;padding-top:2px}
+#insp .wsTabs button{flex:1;border:1px solid var(--line);background:var(--paper);color:var(--ink-2);padding:5px 8px;font:600 12px var(--f-ui);cursor:pointer}
+#insp .wsTabs button:first-child{border-radius:7px 0 0 7px}#insp .wsTabs button:last-child{border-radius:0 7px 7px 0;border-left:0}
+#insp .wsTabs button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.wside{display:flex;flex-direction:column;gap:10px}
+.wside .wsq{display:flex;flex-wrap:wrap;gap:4px}
+.wside .wsq button{border:1px solid var(--line-2);background:var(--paper);border-radius:12px;padding:2px 9px 2px 6px;font-size:12px;cursor:pointer;display:flex;gap:5px;align-items:center;color:var(--ink)}
+.wside .wsq button.on{border-color:var(--accent);background:var(--accent-soft)}
+.wside .wsq i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.wside .wsname{font:600 17px var(--f-display);border:1px solid transparent;background:none;padding:2px 4px;border-radius:5px;width:100%;color:var(--ink)}
+.wside .wsname:hover,.wside .wsname:focus{border-color:var(--line);background:var(--paper)}
+.wside .wsf{display:flex;flex-direction:column;gap:3px}
+.wside .wsf .h{display:flex;align-items:center;gap:4px}
+.wside .wsf .h span{flex:1;font:600 11px var(--f-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.wside .wsf .h button{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:12px;padding:0 4px;border-radius:4px}
+.wside .wsf .h button:hover{color:var(--accent);background:var(--accent-soft)}
+.wside .wsf textarea{min-height:34px;resize:none;overflow:hidden;font-size:13px}
+.wside .wsf textarea.drop,.wside .notes-ed.drop{outline:2px dashed var(--accent);outline-offset:1px}
+.wside .notes-ed{min-height:60px;font-size:13px}
+.wside .wshint{font-size:11.5px;color:var(--ink-3);line-height:1.45}
+.sp-ws{border-top:1px solid var(--line-2);margin-top:6px;padding-top:6px;display:flex;flex-direction:column;gap:4px}
+.sp-ws .row{display:flex;gap:4px}.sp-ws select{flex:1;min-width:0}
+</style>
+<script>
+/* the side panel of the manuscript can show a World entry instead of the scene inspector (this device remembers which) */
+const WS = { on: false, ent: null, lastSel: "" };
+try { const o = JSON.parse(localStorage.getItem("kronikar:wside") || "{}"); WS.on = !!o.on; WS.ent = o.ent || null; } catch { }
+const wsKeep = () => { try { localStorage.setItem("kronikar:wside", JSON.stringify({ on: WS.on, ent: WS.ent })); } catch { } };
+/* the text last selected in the manuscript (a tap on a button would otherwise lose it) */
+document.addEventListener("selectionchange", () => { const s = getSelection(); if (!s || !s.rangeCount || s.isCollapsed) return; const ed = $("#ed"); if (!ed || !ed.contains(s.anchorNode)) return; const t = s.toString().replace(/\s+\n/g, "\n").trim(); if (t) WS.lastSel = t; });
+const wsTabsHtml = n => `<div class="wsTabs" role="tablist"><button data-wstab="0" class="${WS.on ? "" : "on"}" role="tab">${esc(tl(!n ? "Inšpektor" : n.type === "text" ? "Scéna" : n.kind === "part" ? "Časť" : "Kapitola"))}</button><button data-wstab="1" class="${WS.on ? "on" : ""}" role="tab">${I.globe} ${esc(tl("Svet"))}</button></div>`;
+function bindWsTabs(el) { $$("[data-wstab]", el).forEach(b => b.onclick = () => { WS.on = b.dataset.wstab === "1"; wsKeep(); renderInspector(); }); }
+/* entries that belong to this scene or chapter come first */
+function wsNear(n) {
+  if (!n) return [];
+  const ids = []; const add = id => { if (id && S.ents[id] && !ids.includes(id)) ids.push(id); };
+  add(n.pov); add(n.place); (n.ents || []).forEach(add); nodePovs(n).forEach(add);
+  if (n.type !== "text") walk(n.children || [], x => { if (x.type === "text") { add(x.pov); add(x.place); (x.ents || []).forEach(add); } });
+  try { const tx = []; if (n.type === "text") tx.push(n); else walk(n.children || [], x => { if (x.type === "text") tx.push(x); }); mentionList(tx).sort((a, b) => b.count - a.count).forEach(m => add(m.e.id)); } catch (err) { console.warn(err); }
+  return ids.slice(0, 16);
+}
+function wsAppend(e, field, text) {
+  text = String(text || "").trim(); if (!text) return false;
+  if (field === "__notes") e.notes = (e.notes || "") + text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  else if (field === "__sum") e.summary = e.summary ? e.summary.trim() + " " + text : text;
+  else { e.fields = e.fields || {}; const cur = String(e.fields[field] || "").trim(); e.fields[field] = cur ? cur + "\n" + text : text; }
+  saveEnt(e.id); return true;
+}
+const wsFieldLabel = (f) => f === "__notes" ? tl("Poznámky") : f === "__sum" ? tl("Krátky popis") : f;
+function renderWorldSide(el, n) {
+  const near = wsNear(n); if (WS.ent && !S.ents[WS.ent]) WS.ent = null; if (!WS.ent && near.length) WS.ent = near[0];
+  const e = WS.ent && S.ents[WS.ent];
+  const flist = e ? catFieldList(e.cat) : [];
+  el.innerHTML = wsTabsHtml(n) + `<div class="wside">
+    ${near.length ? `<div class="field"><span>${esc(tl(n && n.type === "text" ? "V tejto scéne" : "V tejto kapitole"))}</span><div class="wsq">${near.map(id => `<button data-wsent="${id}" class="${id === WS.ent ? "on" : ""}"><i style="background:${catColor(S.ents[id].cat)}"></i><span class="no-tr">${esc(S.ents[id].name || tl("Bez mena"))}</span></button>`).join("")}</div></div>` : ""}
+    ${(() => { const P = Object.values(S.ents).filter(x => x.star && !near.includes(x.id)); return P.length ? `<div class="field"><span>★ ${esc(tl("Pripnuté"))}</span><div class="wsq">${P.map(x => `<button data-wsent="${x.id}" class="${x.id === WS.ent ? "on" : ""}"><i style="background:${catColor(x.cat)}"></i><span class="no-tr">${esc(x.name || tl("Bez mena"))}</span></button>`).join("")}</div></div>` : ""; })()}
+    <select class="inp" id="wsPick"><option value="">${esc(tl(e ? "Iný záznam zo Sveta…" : "Vyber záznam zo Sveta…"))}</option>${allEntOptions()}</select>
+    ${e ? `<div style="display:flex;gap:6px;align-items:center"><i class="dot" style="background:${catColor(e.cat)}"></i><span class="hint">${esc(tl(CAT[e.cat]?.one || ""))}</span><span class="spacer" style="flex:1"></span><button class="btn sm ghost" id="wsOpen">${I.globe}${esc(tl("Celá karta"))}</button></div>
+      <input class="wsname no-tr" id="wsName" value="${esc(e.name || "")}" aria-label="${esc(tl("Meno"))}">
+      <span class="wshint">${esc(tl("Označ text v rukopise a klikni na ⤓ pri poli – pridá sa na koniec. Text môžeš aj pretiahnuť myšou priamo do poľa alebo vložiť Ctrl+V."))}</span>
+      ${wsFieldHtml("__sum", tl("Krátky popis"), e.summary || "")}
+      ${flist.map(l => wsFieldHtml(l.fn, l.ren || l.fn, (e.fields || {})[l.fn] || "", l.def && l.def.opts)).join("")}
+      <div class="wsf" data-wsf="__notes"><div class="h"><span>${esc(tl("Poznámky"))}</span><button data-wsin title="${esc(tl("Vložiť označený text z rukopisu"))}">⤓</button></div><div class="notes-ed no-tr" id="wsNotes" contenteditable="true" lang="${bookLang()}">${e.notes || ""}</div></div>`
+    : `<p class="hint">${esc(tl("Vyber postavu, miesto alebo čokoľvek zo Sveta – zobrazí sa tu vedľa textu a môžeš doň rovno kopírovať z kapitoly."))}</p>`}
+  </div>`;
+  bindWsTabs(el);
+  $$("[data-wsent]", el).forEach(b => b.onclick = () => { WS.ent = b.dataset.wsent; wsKeep(); renderInspector(); });
+  $("#wsPick", el).onchange = ev => { if (!ev.target.value) return; WS.ent = ev.target.value; wsKeep(); renderInspector(); };
+  if (!e) return;
+  $("#wsOpen", el).onclick = () => openEnt(e.id);
+  const sv = debounce(() => saveEnt(e.id), 400);
+  $("#wsName", el).oninput = ev => { e.name = ev.target.value; sv(); const q = $(`[data-wsent="${e.id}"] span`, el); if (q) q.textContent = e.name; };
+  $$("[data-wsf]", el).forEach(box => {
+    const f = box.dataset.wsf, ta = $("textarea, input", box), ned = $("#wsNotes", box);
+    if (ta) { if (ta.tagName === "TEXTAREA") autoGrow(ta);
+      ta.oninput = () => { if (f === "__sum") e.summary = ta.value; else { e.fields = e.fields || {}; e.fields[f] = ta.value; } if (ta.tagName === "TEXTAREA") autoGrow(ta); sv(); }; }
+    if (ned) ned.oninput = () => { e.notes = cleanEditorHtml(ned.innerHTML); sv(); };
+    const target = ta || ned;
+    target.addEventListener("dragover", () => target.classList.add("drop")); target.addEventListener("dragleave", () => target.classList.remove("drop")); target.addEventListener("drop", () => setTimeout(() => { target.classList.remove("drop"); target.dispatchEvent(new Event("input")); }, 0));
+    $("[data-wsin]", box).onmousedown = ev => ev.preventDefault();
+    $("[data-wsin]", box).onclick = () => {
+      const t = WS.lastSel; if (!t) { toast(tl("Najprv v rukopise označ text, ktorý chceš pridať.")); return; }
+      wsAppend(e, f, t);
+      if (ta) { ta.value = f === "__sum" ? e.summary : e.fields[f]; if (ta.tagName === "TEXTAREA") autoGrow(ta); } else if (ned) ned.innerHTML = e.notes;
+      box.scrollIntoView({ block: "nearest" }); toast(tl("Pridané do „{x}“.", wsFieldLabel(f)));
+    };
+  });
+}
+function wsFieldHtml(f, label, val, opts) {
+  const one = opts && opts.length && !String(val).includes("\n");
+  return `<div class="wsf" data-wsf="${esc(f)}"><div class="h"><span class="no-tr">${esc(label)}</span><button data-wsin title="${esc(tl("Vložiť označený text z rukopisu"))}">⤓</button></div>${one
+    ? `<input class="inp no-tr" list="wsl_${esc(f).replace(/\W/g, "_")}" value="${esc(val)}"><datalist id="wsl_${esc(f).replace(/\W/g, "_")}">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>`
+    : `<textarea class="inp no-tr" rows="1" lang="${bookLang()}">${esc(val)}</textarea>`}</div>`;
+}
+const _renderInspectorWS = renderInspector;
+renderInspector = function () {
+  const el = $("#insp"); if (!el) return;
+  const f = S.sel ? findNode(S.sel) : null;
+  if (WS.on) { renderWorldSide(el, f && f.n); return; }
+  _renderInspectorWS();
+  if (el.querySelector(".wsTabs")) return;
+  el.insertAdjacentHTML("afterbegin", wsTabsHtml(f && f.n)); bindWsTabs(el);
+};
+/* the selection window offers "into the card" while a World entry is open beside the text */
+function wsSelExtra() {
+  const el = SelPop.el, e = WS.on && WS.ent && S.ents[WS.ent]; if (!el || !e || el.querySelector(".sp-ws")) return;
+  const raw = (SelPop.ctx && (SelPop.ctx.raw || SelPop.ctx.txt)) || ""; if (!raw.trim()) return;
+  const fl = ["__sum", ...catFieldList(e.cat).map(l => l.fn), "__notes"];
+  el.insertAdjacentHTML("beforeend", `<div class="sp-ws"><span class="lbl">${esc(tl("Do karty"))} <span class="no-tr">${esc(e.name)}</span></span><div class="row"><select class="inp" id="spWsF">${fl.map(f => `<option value="${esc(f)}"${f === WS.lastField ? " selected" : ""}>${esc(wsFieldLabel(f))}</option>`).join("")}</select><button class="btn sm primary" id="spWsGo">⤓ ${esc(tl("Pridať"))}</button></div></div>`);
+  $("#spWsGo", el).onclick = () => { const f = $("#spWsF", el).value; WS.lastField = f; wsAppend(e, f, raw); SelPop.close(); renderInspector(); toast(tl("Pridané do „{x}“ – {x}.", wsFieldLabel(f), e.name)); };
+  SelPop.place();
+}
+["menu", "quote"].forEach(k => { const o = SelPop[k]; SelPop[k] = function (...a) { const r = o.apply(this, a); try { wsSelExtra(); } catch (err) { console.warn(err); } return r; }; });
+</script>

@@ -1,5 +1,110 @@
 # Changelog
 
+## 1.53
+- **Kronikár opens where you stopped.** On start (also after a restart) the last book opens in the same section – in the manuscript on the same scene, scrolled to the same place, with the cursor where you were writing; in the World on the same entry. If you last went to the home screen, it starts there. Each device remembers its own place. Can be turned off in Project.
+
+## 1.52
+- **Set aside (Odložené).** A new place for chapters, parts and scenes you take out of the book but don't want to delete: “Set aside” in the inspector moves it to Notes → Set aside (also linked under the structure of the manuscript). It is not in the manuscript, the word count or the export; it keeps its scenes, settings and ids and goes back to its original place with “Put back into the manuscript…”. Set-aside texts can also be added directly or moved to scene ideas and back. They are not mixed with scene ideas (lists, counts, printing).
+
+## 1.51
+- **Notes on paper.** Notes → “On paper”: print sticky notes (and unused scene ideas) on A4 with a box to tick and ruled lines to write on under each note, or save them as plain TXT (also with a [ ] box and lines). Choose which notes (as on the board, open, all), grouping (by category, or by chapter and character in book order, or none), the number of lines and whether to print their pictures. On Android the printable page is saved as HTML.
+
+## 1.50
+- **Text that ended up twice in a scene is found.** When a run of paragraphs is in a scene twice – identical or slightly corrected (typical after pasting a corrected version from an AI chat while the original stays) – a warning appears above the text: Show (both copies highlighted), Delete the 2nd copy / Delete the 1st copy (a scene version is saved first), Not a mistake.
+- **Pasting is safer.** Several paragraphs are always pasted as separate paragraphs – at the start, in the middle (the paragraph is split) or at the end – instead of the first one being glued onto the paragraph with the cursor. Hidden parts of a copied web page (e.g. of a chat answer) are left out. Copying from Word no longer pastes a picture of the text. Before a longer paste, a version of the scene is saved automatically (at most every 5 minutes).
+
+## 1.49.1
+- **Kronikár no longer hangs on “Opening the chronicles…”.** Every start-up step has a time limit and shows what it is doing. If the books folder is slow or stuck (e.g. OneDrive offline or a file that cannot be read), Kronikár opens with the copy kept in the browser and finishes loading the folder in the background. If something fails, an explanation appears with the error text, “Try again” and “Open without the folder”.
+
+## 1.49
+- **Pin World entries.** ☆ in the corner of an entry in the World list (or next to the category on its card) pins it: pinned entries are always at the top under “★ Pinned”, in every category, and the “★ Pinned” filter shows only them. Pinned entries are also offered in the World tab beside the manuscript. Pins are saved with the book.
+
+## 1.48.1
+- **World cards: a visible roll-up button** (double arrow) on every section of an entry, and “Roll up all” / “Unroll all” next to Arrange. Rolled-up sections stay rolled up for all entries on this device; clicking the heading still works.
+
+## 1.48
+- **Roll up sticky notes.** A double arrow on each note rolls it up to a few lines with its links on one line; “Roll up all” / “Unroll all” on the board. Rolled-up notes are all the same height, so the board no longer forms steps. Clicking into the text unrolls the note; the state is remembered on the device.
+
+## 1.47
+- **The World beside the manuscript.** The side panel has two tabs: Scene/Chapter and **World**. The World tab shows the entries of this scene or chapter first (narrator, place, linked and mentioned entries), any other entry from a list, and an editable card – name, short description, every field and notes.
+- **Copy from the text into the card:** select text in the manuscript and click ⤓ by a field (it is added at the end), drag it with the mouse into a field, or paste it. While the World tab is open, the selection window also offers “Into the card” with a choice of field – useful on a phone.
+
+## 1.46
+- **Fold sections.** In the World, click a card section's heading (Properties, Notes, Photos…) to fold it. In the inspector of a scene, chapter or part every section folds with ▾ (Fold all / Unfold all at the bottom). Folding is remembered on the device.
+- **Arrange the inspector your way.** Drag a section by ⋮⋮ (mouse or finger; the panel scrolls at its edge) or use “Order and hide sections” – order and hidden sections are kept separately for scenes, chapters and parts of the book.
+
+## 1.45
+- **AI helper (optional, off by default).** Project → AI helper: Claude, Gemini, OpenAI with your own API key, or a local model on your PC – Ollama, LM Studio or any OpenAI-compatible server, with the list of your installed models. The key stays on the device only (not in the book folder, sync or backups); “Disconnect” removes it. Notes on each provider's data use (Gemini: paid tier only for your book). Test the connection, monthly usage and an optional monthly token limit.
+- **World → AI: from the manuscript.** Choose chapters and categories; the AI suggests facts for your World cards – each with a quote and its chapter – and new entries it finds. Review, edit and tick; nothing is written without approval. Facts that disagree with a card are shown in red and off by default; add or replace.
+
+## 1.44.1
+- **A whole part can move to Scene ideas** (“Move part to ideas” in the part's inspector): chapters become big headings, scenes small ones. “Put back into the manuscript as a part…” returns it to its original place or to the end, with every chapter and scene keeping its id and settings.
+
+## 1.44
+- **Move chapters and scenes to Scene ideas.** In the inspector: “Move chapter to ideas” / “Move to ideas”. A chapter becomes one idea with all its scenes under headings; it remembers the part it was in and its position. Edit it freely (add or rename scene headings).
+- **Put it back:** “Put back into the manuscript as a chapter…” – to the original part and position (or anywhere else). Scenes are split at the headings and keep their ids, status, characters, story time, notes and pictures, so links, plans and sticky notes still point to them. A single scene goes back with “Put into the manuscript as a scene…” the same way.
+
+## 1.43
+- **Promo – picture drafts.** Every picture you edit is kept as a draft with a thumbnail, name, status (In progress / Finished / Posted) and date. Open it again, duplicate or delete it; filter by status. Saving or copying the picture marks it Finished. “New picture” starts a fresh one; a catch or a chapter illustration always starts a new draft.
+- **Undo / redo** in the picture editor – buttons above the preview or Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z).
+- **Post plan:** give a draft a date to post; the Calendar view shows the month, and pictures due today (or overdue) are listed at the top of Promo with “Open” and “Posted”.
+- **Carousel:** add more slides (copies of the current one) or split a long passage into several slides with the same look and page numbers. Save PNG saves every slide (into the export folder, or as a ZIP).
+- **My templates:** save a picture's look (fonts, positions, colours, background) as a template, apply it to another picture of the same type, or ★ make it the default for new pictures of that type.
+
+## 1.42.2
+- **Promo – guides.** While dragging, a layer snaps with its edges or middle to the centre of the picture, the safe margins, thirds and the other layers; the guide line shows where it snapped (blue = picture, pink = another layer). Hold Alt to move freely; snapping can be turned off.
+- **Align on the picture:** six buttons for the selected layer – left / centre / right margin, top / middle / bottom margin.
+
+## 1.42.1
+- **My backgrounds** in Promo → Background: upload a picture as a background (or save the current colours, picture and effects) and it is offered for every picture. ★ makes one the default for new pictures; × removes it.
+- **Signature can be turned off:** Promo → Settings → “Signature on pictures” hides the book title and account on all pictures (it stays as a hidden layer you can show again).
+- The “choose an illustration” hint is no longer drawn into the picture; it is shown next to it.
+
+## 1.42
+- **Promo editor – move, rewrite and restyle everything on the picture.** Every text, line, ornament, chart and picture is a layer: click it on the preview and drag it (mouse or finger), resize it with the corner handle, snap to the centre, nudge with arrow keys.
+  - **Text:** your own wording, font (style font, Literata, EB Garamond, Cormorant, Cinzel, Raleway), size, bold / italic / caps, alignment, width, line height, letter spacing, colour (text, soft, accent or any colour) and opacity. Live numbers like `{dnes}`, `{mesiac}`, `{spolu}`, `{ciel%}`, `{seria}`, `{kniha}`, `{ucet}`.
+  - **Background:** style, your own two colours and accent, a background picture with darkening (whole or bottom only), vignette, frame, stars.
+  - **Layers:** reorder, hide, duplicate, delete; add text, picture, line or ornament; “Reset template” starts again. Each card type keeps its own design in the book.
+
+## 1.41
+- **New section Promo – pictures for social media.**
+  - **Catches:** select a passage in the manuscript and click “For social media” (or “Save for social media” for a short selection); it is kept with its chapter. Add your own texts and pictures, mark catches as used or spoiler, copy their text.
+  - **Book illustrations** and **chapter illustrations** in one place (chapter pictures are shared with the chapter inspector).
+  - **Picture cards:** Quote, Today's writing, Month (words, a chart by day, writing days, streak), Milestone and Illustration – square, portrait or story size, four styles (Parchment, Night, Clean, Chronicle) with your own accent colour, signature with the book title and your account.
+  - **Save PNG**, **copy the picture**, **copy the caption** with your hashtags, or save **background only** / **text only (transparent)** to finish it in Canva.
+
+## 1.40.1
+- **“Today” counts the words you write.** Before, it showed the net change of the whole book since the morning, so after deleting or rewriting a passage it stayed at 0 until you made up the difference. Now every word you add while typing counts, deleting never takes it back, and changes arriving from another device are not counted twice. The net change of the day is in the tooltip.
+
+## 1.40
+- **Relations → Focus on:** choose an entry (a place, a character…) and the network shows only it and what is linked to it, laid out in rings around it – 1 = directly linked, 2 = one step further. Colour filters still hide categories. “Focus on it” is also in the side panel of a selected entry; the saved layout of the whole network is not changed.
+- **Link several at once:** in focus, the side panel lists entries of a chosen category that are not linked yet – tick several and link them all with one relationship (e.g. characters → lives in → a place).
+
+## 1.39
+- **Races and peoples are separate categories.** *Races* keep their fields (kind, body, lifespan, abilities…); the new *Peoples* have kind (people, tribe, empire, nomads, city state, clan, diaspora), race / origin, homeland, society and government, culture, language, economy and crafts, clothing, names and naming, history and attitude to other peoples – with their own relationship suggestions.
+- **Move to Peoples:** in the Races list a button opens the list of races with likely peoples pre-ticked; moving keeps every filled field (fields Peoples do not have become custom fields, the race kind goes to “Race / origin”).
+- Changing an entry's category never hides filled fields any more – they are kept as custom fields.
+
+## 1.38
+- **Pictures and GIFs right in the text:** a picture button in the editor bar (or drag a file into the text, or paste it with Ctrl+V) puts a picture or an animated GIF into the scene as its own paragraph; double-click enlarges it. Pictures in the text are working material – they are left out of PDF, Word and EPUB.
+- **Pictures for chapters and scenes:** a “Pictures” section in the inspector – the mood, a place, inspiration; add, drag or paste, click to view, save or remove.
+- **Pictures in sticky notes:** a picture icon on every note (or drag / paste onto it).
+- GIFs keep their animation; other pictures are scaled down to save space. All pictures sync through the folder (`obrazky/`) and are part of the backup.
+
+## 1.37.2
+- Exports on a computer without an allowed folder: the finished file waits in a small dialog “The file is ready” – Download, Save as…, or Allow the folder and save there. The download is started by your own click, so the browser never blocks it, however many files you export in a row.
+
+## 1.37.1
+- Fixed: on a computer, a second export in a row did nothing – the browser silently blocked another automatic download (the app window has no address bar to allow it). With a save folder chosen, exports now go straight to its `exporty` subfolder (as on Android); the status line says where.
+
+## 1.37
+- **Mentioned in the text:** the scene inspector lists the World entries the scene's text mentions – characters, places, factions, artefacts… – grouped by category with how many times each one appears. Characters are found also by part of their name and its case forms (Ilsa, Ilse, Ilsou for Ilsa Vranová). “+” adds an entry to Appearing / related, “add all” adds every one at once. A chapter or part shows the sum over its scenes. The list updates as you write.
+
+## 1.36
+- **Time → Plan:** chapters on the left, years split into months on the right. Drag a chapter or a single scene onto a month (or onto a year) and its scenes get that time; on a phone, tap the chapter and then the month. “Only scenes without a time” keeps the times you already set, “Undo” takes back the last steps.
+- **Exact time of a chapter** (✎): from – to, with the choice to spread the scenes month by month over the period or give every scene the whole period; “Clear time” removes it.
+- The years shown are chosen automatically from the book (or the dates in the World) and can be changed; a chapter shows on the board at the month of its scenes.
+
 ## 1.35.1
 - Magical currents: neutral wording – the field “Who works with it” (existing text is moved over automatically), relationship suggestions “controls” and “shapes”, and generic examples in the portal finder and structure hints.
 - User guides: new screenshots with neutral sample names; the theme button is visible in the top bar.

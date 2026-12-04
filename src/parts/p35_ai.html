@@ -1,0 +1,261 @@
+<style>
+/* ---- 1.45: AI helper – off by default, own key kept only on this device, nothing is written without approval ---- */
+.aiset{display:flex;flex-direction:column;gap:9px}
+.aiset .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aiset .row .inp{flex:1 1 200px;min-width:0}
+.aiset .note{font-size:12px;line-height:1.45;border-radius:7px;padding:7px 9px;background:var(--panel);color:var(--ink-2)}
+.aiset .note.warn{background:var(--danger-soft);color:var(--danger)}
+.aiset .note.ok{background:var(--accent-soft);color:var(--accent)}
+.aiset .use{font-size:12px;color:var(--ink-3)}
+.aibox .kmodal-in{width:min(860px,100%)}
+.aichs{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow:auto;border:1px solid var(--line-2);border-radius:8px;padding:6px 8px}
+.aichs label{display:flex;gap:6px;align-items:center;font-size:13px}
+.aichs label .w{margin-left:auto;font:11px var(--f-mono);color:var(--ink-3)}
+.aicats{display:flex;flex-wrap:wrap;gap:4px 12px}
+.aicats label{display:flex;gap:5px;align-items:center;font-size:13px}
+.aiprog{height:6px;border-radius:3px;background:var(--line-2);overflow:hidden}
+.aiprog i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.airev{display:flex;flex-direction:column;gap:10px;max-height:min(60vh,620px);overflow:auto;padding-right:4px}
+.airev .ent{border:1px solid var(--line-2);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.airev .ent h4{margin:0;font-size:14px;display:flex;gap:6px;align-items:center}
+.airev .fact{display:grid;grid-template-columns:auto minmax(90px,170px) minmax(0,1fr);gap:4px 8px;align-items:start;padding:5px 0;border-top:1px dashed var(--line-2)}
+.airev .fact:first-of-type{border-top:0}
+.airev .fact .fl{font-size:12px;color:var(--ink-2);padding-top:5px}
+.airev .fact .inp{font-size:13px;padding:4px 7px}
+.airev .fact .q{grid-column:2/4;font-size:11.5px;color:var(--ink-3);font-style:italic}
+.airev .fact .cur{grid-column:2/4;font-size:11.5px;color:var(--ink-2)}
+.airev .fact.conf .cur{color:var(--danger)}
+.airev .fact .md{grid-column:2/4;display:flex;gap:10px;font-size:12px}
+@media (max-width:640px){.airev .fact{grid-template-columns:auto minmax(0,1fr)}.airev .fact .fl{grid-column:2}.airev .fact .inp,.airev .fact .q,.airev .fact .cur,.airev .fact .md{grid-column:2}}
+</style>
+<script>
+/* ================= AI helper =================
+   settings live only in this browser / app on this device (localStorage), never in the book folder, sync or backups:
+   kronikar:ai = { on, prov: "anthropic"|"gemini"|"openai"|"local", keys: {anthropic, gemini, openai}, models: {…}, local: {kind: "ollama"|"lmstudio"|"custom", url}, limit }
+   kronikar:aiuse = { "YYYY-MM": { in, out, calls } } */
+const AIS = {
+  get() { try { return JSON.parse(localStorage.getItem("kronikar:ai") || "{}") || {}; } catch { return {}; } },
+  set(o) { try { localStorage.setItem("kronikar:ai", JSON.stringify(o)); } catch { } },
+  upd(f) { const o = this.get(); f(o); this.set(o); return o; },
+};
+const AIP = {
+  anthropic: { n: "Claude (Anthropic)", key: "https://console.anthropic.com/settings/keys", terms: "https://www.anthropic.com/legal/commercial-terms", def: "claude-sonnet-4-5", note: "Cez API Anthropic tvoj text nepoužíva na trénovanie modelov (obchodné podmienky)." },
+  gemini: { n: "Gemini (Google)", key: "https://aistudio.google.com/apikey", terms: "https://ai.google.dev/terms", def: "gemini-2.5-flash", warn: "Pozor: s bezplatným kľúčom (Free tier) môže Google poslaný text použiť na zlepšovanie produktov a môžu ho čítať ľudia. Na knihu používaj len kľúč s platenou úrovňou (zapnutý billing v projekte kľúča). Predplatné aplikácie Gemini to nie je." },
+  openai: { n: "OpenAI", key: "https://platform.openai.com/api-keys", terms: "https://openai.com/policies/how-your-data-is-used-to-improve-model-performance/", def: "gpt-4.1-mini", note: "Text poslaný cez API OpenAI predvolene nepoužíva na trénovanie modelov." },
+  local: { n: "Lokálny model na tomto PC", note: "Text neopustí tvoj počítač. Kvalita závisí od modelu a sily počítača; v slovenčine sú lokálne modely slabšie." },
+};
+const AILOC = {
+  ollama: { n: "Ollama", url: "http://localhost:11434", how: "Ollama: nastav premennú prostredia OLLAMA_ORIGINS=* (Windows: Nastavenia systému → Premenné prostredia) a reštartuj Ollamu – inak Kronikár nesmie s ňou hovoriť. Model stiahneš príkazom, napr. „ollama pull gemma3“." },
+  lmstudio: { n: "LM Studio", url: "http://localhost:1234/v1", how: "LM Studio: záložka Developer → spusti server (Start) a v jeho nastaveniach zapni „Enable CORS“. Model si stiahneš a načítaš v LM Studiu." },
+  custom: { n: "Iný (OpenAI-kompatibilný server)", url: "http://localhost:8080/v1", how: "Napr. llama.cpp server, Jan, KoboldCpp, vLLM – zadaj adresu končiacu /v1 a povoľ v serveri CORS." },
+};
+const aiCfg = () => AIS.get();
+const aiOn = () => !!aiCfg().on;
+const aiReady = () => { const c = aiCfg(); if (!c.on) return false; const p = c.prov || "anthropic"; return p === "local" ? true : !!(c.keys || {})[p]; };
+const aiModel = c => (c.models || {})[c.prov === "local" ? "local:" + ((c.local || {}).kind || "ollama") : c.prov || "anthropic"] || (c.prov === "local" ? "" : AIP[c.prov || "anthropic"].def);
+const aiLocUrl = c => ((c.local || {}).url || AILOC[(c.local || {}).kind || "ollama"].url).replace(/\/+$/, "");
+/* ---------- usage this month ---------- */
+const ymNow = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+function aiUse() { try { return JSON.parse(localStorage.getItem("kronikar:aiuse") || "{}") || {}; } catch { return {}; } }
+function aiCount(u) { const all = aiUse(), m = all[ymNow()] = all[ymNow()] || { in: 0, out: 0, calls: 0 }; m.in += u.in || 0; m.out += u.out || 0; m.calls++; try { localStorage.setItem("kronikar:aiuse", JSON.stringify(all)); } catch { } }
+const aiMonth = () => aiUse()[ymNow()] || { in: 0, out: 0, calls: 0 };
+const aiTok = s => Math.ceil(String(s || "").length / 3.3);
+/* ---------- one request ---------- */
+async function aiFetch(url, opt) {
+  let r; try { r = await fetch(url, opt); } catch (e) { throw new Error(tl("Spojenie zlyhalo – skontroluj internet, adresu servera a (pri lokálnom modeli) povolenie CORS.")); }
+  let j = null; try { j = await r.json(); } catch { }
+  if (!r.ok) { const m = j && (j.error && (j.error.message || j.error) || j.message) || r.statusText; throw new Error((r.status === 401 || r.status === 403 ? tl("Kľúč neplatí alebo nemá oprávnenie.") + " " : "") + "(" + r.status + ") " + (typeof m === "string" ? m : JSON.stringify(m)).slice(0, 300)); }
+  return j || {};
+}
+async function aiCall({ system, user, json, maxTokens }) {
+  const c = aiCfg(), p = c.prov || "anthropic", key = (c.keys || {})[p], model = aiModel(c);
+  if (!c.on) throw new Error(tl("AI pomocník je vypnutý."));
+  if (p !== "local" && !key) throw new Error(tl("Chýba API kľúč – nastav ho v Projekt → AI pomocník."));
+  if (!model) throw new Error(tl("Vyber model v nastaveniach AI pomocníka."));
+  const lim = +c.limit || 0, m = aiMonth(); if (lim && m.in + m.out + aiTok(system + user) > lim) throw new Error(tl("Prekročil by sa tvoj mesačný limit ({x} tokenov). Zvýš ho v nastaveniach.", nf(lim)));
+  let text = "", u = {};
+  if (p === "anthropic") {
+    const j = await aiFetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify({ model, max_tokens: maxTokens || 4096, system, messages: [{ role: "user", content: user }] }) });
+    text = (j.content || []).map(x => x.text || "").join(""); u = { in: j.usage?.input_tokens, out: j.usage?.output_tokens };
+  } else if (p === "gemini") {
+    const j = await aiFetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: Object.assign({ maxOutputTokens: maxTokens || 8192 }, json ? { responseMimeType: "application/json" } : {}) }) });
+    text = ((j.candidates || [])[0]?.content?.parts || []).map(x => x.text || "").join(""); u = { in: j.usageMetadata?.promptTokenCount, out: j.usageMetadata?.candidatesTokenCount };
+  } else if (p === "local" && ((c.local || {}).kind || "ollama") === "ollama") {
+    const j = await aiFetch(aiLocUrl(c) + "/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ model, stream: false, messages: [{ role: "system", content: system }, { role: "user", content: user }], options: { num_ctx: 16384 } }, json ? { format: "json" } : {})) });
+    text = j.message?.content || ""; u = { in: j.prompt_eval_count, out: j.eval_count };
+  } else {
+    const base = p === "local" ? aiLocUrl(c) : "https://api.openai.com/v1", h = { "content-type": "application/json" }; if (p !== "local" || key) h.authorization = "Bearer " + (key || "local");
+    const j = await aiFetch(base + "/chat/completions", { method: "POST", headers: h, body: JSON.stringify(Object.assign({ model, messages: [{ role: "system", content: system }, { role: "user", content: user }] }, json && p !== "local" ? { response_format: { type: "json_object" } } : {})) });
+    text = j.choices?.[0]?.message?.content || ""; u = { in: j.usage?.prompt_tokens, out: j.usage?.completion_tokens };
+  }
+  aiCount({ in: u.in || aiTok(system + user), out: u.out || aiTok(text) });
+  return text;
+}
+/* the JSON inside an answer (models sometimes wrap it in ``` or add a sentence) */
+function aiJson(t) {
+  t = String(t || "").replace(/^[\s\S]*?```(?:json)?\s*/i, m => m.includes("```") ? "" : m).replace(/```[\s\S]*$/, "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b < a) throw new Error(tl("AI nevrátila čitateľnú odpoveď."));
+  return JSON.parse(t.slice(a, b + 1));
+}
+async function aiListModels() {
+  const c = aiCfg(), p = c.prov || "anthropic", key = (c.keys || {})[p];
+  if (p === "anthropic") { const j = await aiFetch("https://api.anthropic.com/v1/models?limit=100", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } }); return (j.data || []).map(x => x.id); }
+  if (p === "gemini") { const j = await aiFetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } }); return (j.models || []).filter(x => (x.supportedGenerationMethods || []).includes("generateContent")).map(x => x.name.replace(/^models\//, "")); }
+  if (p === "openai") { const j = await aiFetch("https://api.openai.com/v1/models", { headers: { authorization: "Bearer " + key } }); return (j.data || []).map(x => x.id).filter(x => /^(gpt|o\d|chatgpt)/.test(x)).sort(); }
+  if (((c.local || {}).kind || "ollama") === "ollama") { const j = await aiFetch(aiLocUrl(c) + "/api/tags", {}); return (j.models || []).map(x => x.name); }
+  const j = await aiFetch(aiLocUrl(c) + "/models", {}); return (j.data || []).map(x => x.id);
+}
+/* ---------- settings card (Project) ---------- */
+function mountAiSettings(box) {
+  const c = aiCfg(), p = c.prov || "anthropic", P = AIP[p], lk = (c.local || {}).kind || "ollama", key = (c.keys || {})[p] || "", m = aiMonth();
+  box.innerHTML = `<h3>${esc(tl("AI pomocník"))}</h3><div class="aiset">
+    <label class="chk"><input type="checkbox" id="aiOn"${c.on ? " checked" : ""}> ${esc(tl("Zapnúť AI pomocníka"))}</label>
+    <span class="hint">${esc(tl("Vypnutý = v Kronikári nie je žiadne AI tlačidlo a nikam nič neodchádza. AI pracuje len keď na niečo klikneš a nič nezapíše bez tvojho schválenia."))}</span>
+    ${c.on ? `<label class="field"><span>${esc(tl("Poskytovateľ"))}</span><select class="inp" id="aiProv">${Object.entries(AIP).map(([k, v]) => `<option value="${k}"${p === k ? " selected" : ""}>${esc(tl(v.n))}</option>`).join("")}</select></label>
+    ${p === "local" ? `<label class="field"><span>${esc(tl("Lokálny server"))}</span><select class="inp" id="aiLoc">${Object.entries(AILOC).map(([k, v]) => `<option value="${k}"${lk === k ? " selected" : ""}>${esc(tl(v.n))}</option>`).join("")}</select></label>
+      <label class="field"><span>${esc(tl("Adresa servera"))}</span><input class="inp" id="aiUrl" value="${esc(aiLocUrl(c))}" autocomplete="off"></label>
+      <div class="note">${esc(tl(AILOC[lk].how))}</div>`
+      : `<label class="field"><span>${esc(tl("API kľúč"))}</span><div class="row"><input class="inp" id="aiKey" type="password" value="${esc(key)}" placeholder="${esc(tl("vlož kľúč"))}" autocomplete="off" spellcheck="false"><button class="btn sm ghost" id="aiShow">${esc(tl("Ukázať"))}</button>${key ? `<button class="btn sm danger" id="aiOff">${esc(tl("Odpojiť"))}</button>` : ""}</div></label>
+      <span class="hint">${esc(tl("Kľúč ostane len v tomto zariadení – neukladá sa do priečinka knihy, synchronizácie ani záloh."))} <a href="${P.key}" target="_blank" rel="noopener">${esc(tl("Kde ho získam"))}</a></span>`}
+    <label class="field"><span>${esc(tl("Model"))}</span><div class="row"><input class="inp" id="aiModel" list="aiModels" value="${esc(aiModel(c))}" placeholder="${esc(tl(p === "local" ? "vyber z nainštalovaných" : "názov modelu"))}" autocomplete="off" spellcheck="false"><datalist id="aiModels"></datalist><button class="btn sm" id="aiList">${esc(tl("Načítať modely"))}</button></div></label>
+    <div class="note${P.warn ? " warn" : p === "local" ? " ok" : ""}">${esc(tl(P.warn || P.note))}${P.terms ? ` <a href="${P.terms}" target="_blank" rel="noopener">${esc(tl("Podmienky"))}</a>` : ""}</div>
+    <div class="row"><button class="btn sm" id="aiTest">${esc(tl("Vyskúšať spojenie"))}</button><span class="hint" id="aiTestR"></span></div>
+    <div class="row"><span class="use">${esc(tl("Tento mesiac: {x} volaní, {x} tokenov poslaných, {x} prijatých", m.calls, nf(m.in), nf(m.out)))}</span></div>
+    <label class="field"><span>${esc(tl("Mesačný limit tokenov (0 = bez limitu)"))}</span><input class="inp" id="aiLim" type="number" min="0" step="10000" value="${esc(String(c.limit || 0))}"></label>` : ""}
+  </div>`;
+  const re = () => mountAiSettings(box);
+  $("#aiOn", box).onchange = ev => { AIS.upd(o => { o.on = ev.target.checked; if (!o.prov) o.prov = "anthropic"; }); re(); };
+  if (!c.on) return;
+  $("#aiProv", box).onchange = ev => { AIS.upd(o => o.prov = ev.target.value); re(); };
+  $("#aiLoc", box)?.addEventListener("change", ev => { AIS.upd(o => { o.local = { kind: ev.target.value, url: AILOC[ev.target.value].url }; }); re(); });
+  $("#aiUrl", box)?.addEventListener("change", ev => AIS.upd(o => { o.local = Object.assign({ kind: lk }, o.local, { url: ev.target.value.trim() }); }));
+  $("#aiKey", box)?.addEventListener("change", ev => { AIS.upd(o => { o.keys = o.keys || {}; const v = ev.target.value.trim(); if (v) o.keys[p] = v; else delete o.keys[p]; }); re(); });
+  $("#aiShow", box)?.addEventListener("click", ev => { const i = $("#aiKey", box); i.type = i.type === "password" ? "text" : "password"; ev.target.textContent = tl(i.type === "password" ? "Ukázať" : "Skryť"); });
+  $("#aiOff", box)?.addEventListener("click", () => { AIS.upd(o => { if (o.keys) delete o.keys[p]; }); toast(tl("Kľúč odstránený z tohto zariadenia.")); re(); });
+  $("#aiModel", box).onchange = ev => AIS.upd(o => { o.models = o.models || {}; o.models[p === "local" ? "local:" + lk : p] = ev.target.value.trim(); });
+  $("#aiLim", box).onchange = ev => AIS.upd(o => o.limit = Math.max(0, parseInt(ev.target.value) || 0));
+  $("#aiList", box).onclick = async ev => {
+    const b = ev.target; b.disabled = true;
+    try { const L = await aiListModels(); $("#aiModels", box).innerHTML = L.map(x => `<option value="${esc(x)}">`).join(""); toast(L.length ? tl("Modely: {x} – vyber v poli Model.", L.length) : tl("Server nevrátil žiadne modely.")); if (L.length && !$("#aiModel", box).value) { $("#aiModel", box).value = L[0]; $("#aiModel", box).dispatchEvent(new Event("change")); } $("#aiModel", box).focus(); }
+    catch (e) { toast(e.message); } b.disabled = false;
+  };
+  $("#aiTest", box).onclick = async ev => {
+    const r = $("#aiTestR", box); ev.target.disabled = true; r.textContent = tl("Skúšam…");
+    try { const t = await aiCall({ system: "You answer with one word.", user: "Reply with the word OK.", maxTokens: 20 }); r.textContent = tl("Funguje – odpoveď: {x}", t.replace(/```\w*/g, "").trim().slice(0, 40)); const mm = aiMonth(), us = $(".use", box); if (us) us.textContent = tl("Tento mesiac: {x} volaní, {x} tokenov poslaných, {x} prijatých", mm.calls, nf(mm.in), nf(mm.out)); }
+    catch (e) { r.textContent = e.message; } ev.target.disabled = false;
+  };
+}
+const _renderStatsAI = renderStats;
+renderStats = function (main) { _renderStatsAI(main); const host = $(".export-in", main); if (!host) return; const card = document.createElement("div"); card.className = "card"; card.id = "aiCard"; const first = host.querySelector(".card"); if (first) first.after(card); else host.prepend(card); mountAiSettings(card); };
+
+/* ================= From the manuscript into the World ================= */
+const AIX = { last: null, stop: false };
+const aiChapters = () => bookStructure().filter(s => s.type === "chapter").map(s => ({ s, label: s.loose ? (s.node.title || tl("Časť")) + " – " + tl("scény mimo kapitol") : (chapLabel(s.n) ? chapLabel(s.n) + ": " : s.n + ". ") + (s.title || ""), text: s.texts.map(t => htmlToText((S.items[t.id] || {}).html || "")).join("\n\n") }));
+const aiFields = cat => catFieldList(cat).map(l => l.fn);
+function openAiExtract() {
+  if (!aiReady()) { toast(tl("Najprv nastav AI pomocníka v Projekt → AI pomocník.")); return; }
+  const CH = aiChapters(), cats = CATS.filter(c => c.id !== "mapa" && c.id !== "poznamka");
+  const sel = { ch: new Set(CH.map((_, i) => i)), cats: new Set(["postava", "krajina"].filter(x => CAT[x])), add: true };
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("AI: z rukopisu do Sveta"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <p class="hint" style="margin:0">${esc(tl("AI prejde vybrané kapitoly a navrhne údaje do kariet Sveta – každý s citátom z knihy. Nič sa nezapíše, kým to neschváliš."))}</p>
+    ${AIX.last ? `<button class="btn sm" id="axLast">${esc(tl("Otvoriť posledný výsledok ({x} návrhov)", AIX.last.facts.length))}</button>` : ""}
+    <div class="field"><span>${esc(tl("Kapitoly"))} <button class="lnk hint" id="axAll">${esc(tl("všetky / žiadne"))}</button></span><div class="aichs">${CH.map((c, i) => `<label><input type="checkbox" data-axch="${i}" checked> <span class="no-tr">${esc(c.label)}</span><span class="w">${nf(countWords(c.text))}</span></label>`).join("") || `<span class="hint">${esc(tl("Rukopis je prázdny."))}</span>`}</div></div>
+    <div class="field"><span>${esc(tl("Čo hľadať"))}</span><div class="aicats">${cats.map(c => `<label><input type="checkbox" data-axcat="${c.id}"${sel.cats.has(c.id) ? " checked" : ""}> <i class="dot" style="background:${catColor(c.id)}"></i>${esc(tl(c.name))}</label>`).join("")}</div></div>
+    <label class="chk"><input type="checkbox" id="axNew" checked> ${esc(tl("Navrhovať aj nové záznamy (postavy, miesta… ktoré ešte vo Svete nemáš)"))}</label>
+    <div class="note hint" id="axEst"></div>
+    <div class="aiprog" id="axProg" hidden><i></i></div><span class="hint" id="axStat"></span>
+    <div class="btnrow"><button class="btn primary" id="axGo">${esc(tl("Spustiť"))}</button><button class="btn" id="axStop" hidden>${esc(tl("Zastaviť"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zavrieť"))}</button></div>`, "aibox");
+  const est = () => {
+    const L = [...sel.ch].map(i => CH[i]), ctx = aiTok(JSON.stringify(aiContext([...sel.cats]))), tok = L.reduce((a, c) => a + aiTok(c.text) + ctx + 600, 0);
+    $("#axEst", m.el).textContent = tl("Pošle sa kapitol: {x}, približne {x} tokenov textu (volaní: {x}) – poskytovateľ: {x}, model: {x}.", L.length, nf(tok), L.length, tl(AIP[aiCfg().prov || "anthropic"].n), aiModel(aiCfg()) || "—");
+  };
+  $$("[data-axch]", m.el).forEach(x => x.onchange = () => { x.checked ? sel.ch.add(+x.dataset.axch) : sel.ch.delete(+x.dataset.axch); est(); });
+  $$("[data-axcat]", m.el).forEach(x => x.onchange = () => { x.checked ? sel.cats.add(x.dataset.axcat) : sel.cats.delete(x.dataset.axcat); est(); });
+  $("#axAll", m.el).onclick = () => { const on = sel.ch.size < CH.length; $$("[data-axch]", m.el).forEach(x => { x.checked = on; x.onchange(); }); };
+  $("#axNew", m.el).onchange = ev => sel.add = ev.target.checked;
+  $("#axLast", m.el)?.addEventListener("click", () => { m.close(); openAiReview(AIX.last); });
+  est();
+  $("#axStop", m.el).onclick = () => { AIX.stop = true; $("#axStat", m.el).textContent = tl("Zastavujem po tejto kapitole…"); };
+  $("#axGo", m.el).onclick = async () => {
+    const L = [...sel.ch].sort((a, b) => a - b).map(i => CH[i]).filter(c => c.text.trim()), cs = [...sel.cats];
+    if (!L.length || !cs.length) { toast(tl("Vyber aspoň jednu kapitolu a jednu kategóriu.")); return; }
+    const go = $("#axGo", m.el), stop = $("#axStop", m.el), pr = $("#axProg", m.el), st = $("#axStat", m.el); go.disabled = true; stop.hidden = false; pr.hidden = false; AIX.stop = false;
+    const res = { facts: [], errors: [], cats: cs };
+    for (let i = 0; i < L.length && !AIX.stop; i++) {
+      st.textContent = tl("Kapitola {x} z {x}: {x}", i + 1, L.length, L[i].label); $("i", pr).style.width = (i / L.length * 100) + "%";
+      try { (await aiExtractChapter(L[i], cs, sel.add)).forEach(f => res.facts.push(f)); }
+      catch (e) { console.warn(e); res.errors.push(L[i].label + ": " + e.message); if (/kľúč|limit|401|403|Spojenie|key|connection/i.test(e.message)) break; }
+    }
+    $("i", pr).style.width = "100%"; stop.hidden = true; go.disabled = false;
+    res.facts = aiDedupe(res.facts); AIX.last = res;
+    if (!res.facts.length) { st.textContent = res.errors.length ? res.errors.join(" · ") : tl("AI nenašla nič nové."); return; }
+    m.close(); openAiReview(res);
+  };
+}
+/* what the World already knows (so the AI matches names and sees conflicts) */
+function aiContext(cats) {
+  return Object.values(S.ents).filter(e => cats.includes(e.cat) && e.name).map(e => {
+    const f = {}; aiFields(e.cat).forEach(k => { const v = (e.fields || {})[k]; if (v && String(v).trim()) f[k] = String(v).slice(0, 240); });
+    return { id: e.id, name: e.name, cat: e.cat, summary: (e.summary || "").slice(0, 240), fields: f };
+  });
+}
+async function aiExtractChapter(ch, cats, allowNew) {
+  const en = bookLang() === "en", ctx = aiContext(cats);
+  const fieldsByCat = Object.fromEntries(cats.map(c => [c, aiFields(c)]));
+  const system = `You are a careful editor helping a fantasy author keep her world bible. You read one chapter of her novel and extract FACTS that the text states explicitly about the entries of her world (characters, places, etc.). Never invent or guess; no interpretation beyond what the text says. Write values in ${en ? "English" : "Slovak"} (the language of the book), short and factual. Answer with JSON only.`;
+  const user = `CATEGORIES (id → allowed field names):\n${JSON.stringify(Object.fromEntries(cats.map(c => [c, { name: CAT[c].name, fields: fieldsByCat[c] }])))}\n\nEXISTING ENTRIES (match names and nicknames to these ids):\n${JSON.stringify(ctx)}\n\n` +
+    `RULES:\n- One fact per field per entry. "field" must be exactly one of the allowed field names of the entry's category, or "Poznámky" for anything else worth keeping, or "Zhrnutie" for a one-line summary.\n- "quote": the exact words from the chapter that support it (max 25 words).\n- If the fact contradicts what an existing entry already has in that field, set "conflict": true.\n- Skip facts the entry already has with the same meaning.\n- ${allowNew ? 'For a named, story-relevant entity not in EXISTING ENTRIES use "ent": "NEW", "name" and "cat".' : "Only existing entries – do not suggest new ones."}\n\n` +
+    `Return: {"facts":[{"ent":"<id or NEW>","name":"<name>","cat":"<category id>","field":"<field>","value":"<fact>","quote":"<exact quote>","conflict":false}]}\n\nCHAPTER "${ch.label}":\n"""\n${ch.text.slice(0, 120000)}\n"""`;
+  const out = aiJson(await aiCall({ system, user, json: true, maxTokens: 6000 }));
+  return (out.facts || []).map(f => {
+    const ex = f.ent && f.ent !== "NEW" && S.ents[f.ent] ? S.ents[f.ent] : Object.values(S.ents).find(e => e.name && f.name && norm(e.name) === norm(f.name) && (!f.cat || e.cat === f.cat));
+    const cat = ex ? ex.cat : cats.includes(f.cat) ? f.cat : null; if (!cat || !f.value || !String(f.value).trim()) return null;
+    if (!ex && !allowNew) return null;
+    let field = String(f.field || "").trim(); if (/^(notes?|pozn)/i.test(field)) field = "Poznámky"; else if (/^(summary|zhrn)/i.test(field)) field = "Zhrnutie"; else if (!aiFields(cat).includes(field)) field = "Poznámky";
+    return { id: uid("fx"), ent: ex ? ex.id : null, name: ex ? ex.name : String(f.name || "").trim(), cat, field, value: String(f.value).trim(), quote: String(f.quote || "").trim(), conflict: !!f.conflict, ch: ch.label };
+  }).filter(Boolean).filter(f => f.name);
+}
+function aiDedupe(L) { const seen = new Set(); return L.filter(f => { const k = (f.ent || "N:" + norm(f.name) + ":" + f.cat) + "|" + f.field + "|" + norm(f.value); if (seen.has(k)) return false; seen.add(k); return true; }); }
+const aiCur = f => { const e = f.ent && S.ents[f.ent]; if (!e) return ""; return f.field === "Poznámky" ? "" : f.field === "Zhrnutie" ? e.summary || "" : (e.fields || {})[f.field] || ""; };
+/* ---------- review: tick, edit, then write ---------- */
+function openAiReview(res) {
+  const groups = []; res.facts.forEach(f => { const k = f.ent || "N:" + norm(f.name) + ":" + f.cat; let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, f0: f, L: [] }); g.L.push(f); });
+  res.facts.forEach(f => { if (f.on === undefined) { const cur = aiCur(f); f.on = !f.conflict && !(cur && norm(cur).includes(norm(f.value))); f.mode = "add"; } });
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("Návrhy do Sveta"))} <span class="mono" style="letter-spacing:0">${res.facts.length}</span></h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <p class="hint" style="margin:0">${esc(tl("Odškrtni, čo chceš zapísať, a hodnotu môžeš upraviť. Červené sa nezhoduje s tým, čo už v karte máš – tie sú predvolene vypnuté."))}</p>
+    ${res.errors.length ? `<div class="note" style="font-size:12px;color:var(--danger)">${res.errors.map(esc).join("<br>")}</div>` : ""}
+    <div class="airev">${groups.map(g => { const e = g.f0.ent && S.ents[g.f0.ent]; return `<div class="ent"><h4><i class="dot" style="background:${catColor(g.f0.cat)}"></i><span class="no-tr">${esc(e ? e.name : g.f0.name)}</span>${e ? "" : ` <span class="badge soft">${esc(tl("nový záznam"))} · ${esc(tl(CAT[g.f0.cat]?.one || ""))}</span>`}</h4>
+      ${g.L.map(f => { const cur = aiCur(f); return `<div class="fact${f.conflict ? " conf" : ""}" data-fx="${f.id}"><input type="checkbox" data-fon${f.on ? " checked" : ""}><span class="fl">${esc(f.field === "Poznámky" ? tl("Poznámky") : f.field === "Zhrnutie" ? tl("Zhrnutie") : f.field)}</span><input class="inp no-tr" data-fval value="${esc(f.value)}">
+        ${f.quote ? `<span class="q no-tr">„${esc(f.quote)}“ · ${esc(f.ch)}</span>` : `<span class="q">${esc(f.ch)}</span>`}
+        ${cur ? `<span class="cur">${esc(tl(f.conflict ? "Nezhoduje sa – v karte je teraz:" : "V karte je teraz:"))} <span class="no-tr">${esc(String(cur).slice(0, 200))}</span></span><span class="md"><label><input type="radio" name="md${f.id}" value="add"${f.mode === "add" ? " checked" : ""}> ${esc(tl("doplniť"))}</label><label><input type="radio" name="md${f.id}" value="rep"${f.mode === "rep" ? " checked" : ""}> ${esc(tl("nahradiť"))}</label></span>` : ""}</div>`; }).join("")}</div>`; }).join("")}</div>
+    <div class="btnrow"><button class="btn primary" id="arGo">${esc(tl("Zapísať označené"))}</button><button class="btn sm ghost" id="arAll">${esc(tl("Označiť všetko"))}</button><button class="btn sm ghost" id="arNone">${esc(tl("Nič"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Neskôr"))}</button></div>`, "aibox");
+  $$("[data-fx]", m.el).forEach(r => { const f = res.facts.find(x => x.id === r.dataset.fx);
+    $("[data-fon]", r).onchange = ev => f.on = ev.target.checked; $("[data-fval]", r).oninput = ev => { f.value = ev.target.value; };
+    $$("input[type=radio]", r).forEach(x => x.onchange = () => f.mode = x.value); });
+  $("#arAll", m.el).onclick = () => $$("[data-fon]", m.el).forEach(x => { x.checked = true; x.onchange({ target: x }); });
+  $("#arNone", m.el).onclick = () => $$("[data-fon]", m.el).forEach(x => { x.checked = false; x.onchange({ target: x }); });
+  $("#arGo", m.el).onclick = () => {
+    const L = res.facts.filter(f => f.on && f.value.trim()); if (!L.length) { toast(tl("Nič nie je označené.")); return; }
+    const made = {}, touched = new Set(); let n = 0, nNew = 0;
+    L.forEach(f => {
+      let e = f.ent && S.ents[f.ent];
+      if (!e) { const k = norm(f.name) + ":" + f.cat; e = made[k] || Object.values(S.ents).find(x => x.name && norm(x.name) === norm(f.name) && x.cat === f.cat);
+        if (!e) { nNew++; const id = uid("e"); e = S.ents[id] = { id, cat: f.cat, name: f.name, summary: "", fields: {}, custom: [], notes: "", tags: [], created: Date.now() }; } made[k] = e; }
+      const v = f.value.trim(), src = f.ch ? " (" + f.ch + ")" : "";
+      if (f.field === "Poznámky") e.notes = (e.notes || "") + `<p>${esc(v)}<i class="hint">${esc(src)}</i></p>`;
+      else if (f.field === "Zhrnutie") e.summary = f.mode === "rep" || !e.summary ? v : e.summary.includes(v) ? e.summary : e.summary + " " + v;
+      else { e.fields = e.fields || {}; const cur = e.fields[f.field] || ""; e.fields[f.field] = f.mode === "rep" || !cur.trim() ? v : norm(cur).includes(norm(v)) ? cur : cur + " · " + v; }
+      touched.add(e.id); n++; f.done = true;
+    });
+    touched.forEach(id => saveEnt(id));
+    res.facts = res.facts.filter(f => !f.done); AIX.last = res.facts.length ? res : null;
+    m.close(); toast(tl("Zapísané údaje: {x}, nové záznamy: {x}.", n, nNew));
+    if (S.mode === "world") setMode("world");
+  };
+}
+/* the button in the World */
+const _mountWorldToolsAI = mountWorldTools;
+mountWorldTools = function () { _mountWorldToolsAI(); const box = $("#wTools"); if (!box || !aiOn()) return; const b = document.createElement("button"); b.className = "btn sm ghost"; b.id = "wtAi"; b.innerHTML = `✦ <span>${esc(tl("AI: z rukopisu"))}</span>`; b.title = tl("AI prejde kapitoly a navrhne údaje do kariet Sveta – zapíšu sa až po tvojom schválení."); b.onclick = openAiExtract; box.appendChild(b); };
+</script>

@@ -1,0 +1,125 @@
+<script>
+/* ================= 1.51: sticky notes and scene ideas on paper (print with room to write, or TXT) ================= */
+const NPR = { what: "filter", group: "cat", lines: 3, notes: true, ideas: false, imgs: false };
+try { Object.assign(NPR, JSON.parse(localStorage.getItem("kronikar:noteprint") || "{}")); } catch { }
+/* the notes to print, in groups */
+function notePrintGroups(o) {
+  const p = noteData(), f = S.nf, q = norm((f.q || "").trim());
+  let L = p.stickies.slice();
+  if (o.what === "filter") {
+    const refOk = s => f.ref === "all" ? true : f.ref === "none" ? !(s.refs || []).some(refLive) : S.ents[f.ref] ? (s.refs || []).includes(f.ref) : notesFor(f.ref, true).includes(s);
+    L = L.filter(s => refOk(s) && (!q || norm(s.text).includes(q)) && (!f.hideDone || !s.done) && (f.cat === "all" || noteCat(s.cat).id === f.cat));
+  } else if (o.what === "open") L = L.filter(s => !s.done);
+  L = L.filter(s => (s.text || "").trim() || (s.imgs || []).length);
+  const order = []; walk(S.p.binder, n => order.push(n.id));
+  const firstRef = s => { const r = (s.refs || []).filter(refLive); const inBook = r.filter(x => findNode(x)).sort((a, b) => order.indexOf(a) - order.indexOf(b)); return inBook[0] || r[0] || ""; };
+  const groups = new Map(), put = (k, name, color, s, rank) => { if (!groups.has(k)) groups.set(k, { name, color, list: [], rank }); groups.get(k).list.push(s); };
+  L.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.created || 0) - (b.created || 0)).forEach(s => {
+    if (o.group === "cat") { const c = noteCat(s.cat); put(c.id || "_", c.name, c.color, s, [...p.noteCats, NOCAT].findIndex(x => x.id === c.id)); }
+    else if (o.group === "ref") { const r = firstRef(s); put(r || "_", r ? nodeTitle(r) : tl("Nepriradené"), r && S.ents[r] && !findNode(r) ? catColor(S.ents[r].cat) : "#8790A1", s, r ? (findNode(r) ? order.indexOf(r) : 1e5) : 1e6); }
+    else put("_", "", "#8790A1", s, 0);
+  });
+  return [...groups.values()].sort((a, b) => a.rank - b.rank);
+}
+const notePrintIdeas = () => ideas().filter(d => d.st !== "used" && !d.shelf && ((d.t || "").trim() || htmlToText(d.html || "").trim()));
+const noteRefsText = s => (s.refs || []).filter(refLive).map(nodeTitle).filter(Boolean).join(", ");
+const npDate = () => new Date().toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { day: "numeric", month: "long", year: "numeric" });
+/* ---------- TXT ---------- */
+function notesTxt(o) {
+  const G = o.notes ? notePrintGroups(o) : [], I = o.ideas ? notePrintIdeas() : [], n = G.reduce((a, g) => a + g.list.length, 0), out = [];
+  out.push(((S.p.title || "") + " – " + tl("Poznámky")).toUpperCase(), npDate() + (o.notes ? " · " + tl("poznámky: {x}", n) : "") + (o.ideas ? " · " + tl("nápady: {x}", I.length) : ""), "");
+  G.forEach(g => {
+    if (g.name) out.push("", "== " + g.name.toUpperCase() + " (" + g.list.length + ") ==", "");
+    g.list.forEach(s => {
+      const t = (s.text || "").trim().split(/\r?\n/);
+      out.push((s.done ? "[x] " : "[ ] ") + (t[0] || ""), ...t.slice(1).map(x => "    " + x));
+      const r = noteRefsText(s), meta = [o.group !== "cat" ? noteCat(s.cat).name : "", o.group !== "ref" && r ? "→ " + r : "", (s.imgs || []).length ? tl("obrázky: {x}", s.imgs.length) : ""].filter(Boolean);
+      if (meta.length) out.push("    (" + meta.join(" · ") + ")");
+      for (let i = 0; i < o.lines; i++) out.push("    ____________________________________________________________");
+      out.push("");
+    });
+  });
+  if (I.length) {
+    out.push("", "== " + tl("Nápady na scény").toUpperCase() + " (" + I.length + ") ==", "");
+    I.forEach(d => { out.push("[ ] " + (d.t || tl("Bez názvu")) + (d.kind ? "  (" + tl(IDEA_KIND[d.kind] || "") + ")" : ""));
+      htmlToText(d.html || "").trim().split(/\n+/).filter(x => x.trim()).forEach(x => out.push("    " + x.trim()));
+      const e = (d.ents || []).filter(id => S.ents[id]).map(id => S.ents[id].name).join(", "); if (e) out.push("    (→ " + e + ")");
+      for (let i = 0; i < o.lines; i++) out.push("    ____________________________________________________________");
+      out.push(""); });
+  }
+  return "﻿" + out.join("\r\n");
+}
+/* ---------- printable page (A4) ---------- */
+async function notesPrintHtml(o) {
+  const G = o.notes ? notePrintGroups(o) : [], I = o.ideas ? notePrintIdeas() : [], n = G.reduce((a, g) => a + g.list.length, 0);
+  const lines = `<div class="ln">${"<i></i>".repeat(o.lines)}</div>`, title = (S.p.title || "") + " – " + tl("Poznámky");
+  const para = t => esc(t).replace(/\r?\n/g, "<br>");
+  let body = "";
+  for (const g of G) {
+    if (g.name) body += `<h2 style="--c:${esc(g.color)}"><span></span>${esc(g.name)} <small>${g.list.length}</small></h2>`;
+    for (const s of g.list) {
+      const r = noteRefsText(s), c = noteCat(s.cat);
+      let pics = ""; if (o.imgs && (s.imgs || []).length) { for (const im of s.imgs.slice(0, 4)) { const u = await imgDataUrl(im.id, 300).catch(() => null); if (u) pics += `<img src="${u}" alt="">`; } }
+      body += `<div class="n${s.done ? " done" : ""}" style="--c:${esc(c.color)}"><div class="b">${s.done ? "✓" : ""}</div><div class="x"><div class="t">${para((s.text || "").trim())}</div>
+        ${[o.group !== "cat" ? `<span class="cat">${esc(c.name)}</span>` : "", o.group !== "ref" && r ? `<span>→ ${esc(r)}</span>` : "", (s.imgs || []).length && !o.imgs ? `<span>${esc(tl("obrázky: {x}", s.imgs.length))}</span>` : ""].filter(Boolean).length ? `<div class="m">${[o.group !== "cat" ? `<span class="cat">${esc(c.name)}</span>` : "", o.group !== "ref" && r ? `<span>→ ${esc(r)}</span>` : "", (s.imgs || []).length && !o.imgs ? `<span>${esc(tl("obrázky: {x}", s.imgs.length))}</span>` : ""].filter(Boolean).join(" · ")}</div>` : ""}
+        ${pics ? `<div class="pics">${pics}</div>` : ""}${lines}</div></div>`;
+    }
+  }
+  if (I.length) {
+    body += `<h2 style="--c:#2F6FA8"><span></span>${esc(tl("Nápady na scény"))} <small>${I.length}</small></h2>`;
+    I.forEach(d => { const e = (d.ents || []).filter(id => S.ents[id]).map(id => S.ents[id].name).join(", ");
+      body += `<div class="n idea" style="--c:#2F6FA8"><div class="b"></div><div class="x"><div class="ti">${esc(d.t || tl("Bez názvu"))}${d.kind ? ` <small>${esc(tl(IDEA_KIND[d.kind] || ""))}</small>` : ""}</div><div class="t">${htmlToText(d.html || "").trim().split(/\n+/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join("")}</div>${e ? `<div class="m">→ ${esc(e)}</div>` : ""}${lines}</div></div>`; });
+  }
+  return `<!doctype html><html lang="${bookLang()}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+@page{size:A4;margin:14mm 14mm 16mm}*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;color:#1e1e1e;margin:0;padding:10px;font-size:12.5pt;line-height:1.45}
+header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #333;padding-bottom:6px;margin-bottom:10px}h1{font-size:19pt;margin:0}header .d{font:9pt Helvetica,Arial,sans-serif;color:#666}
+h2{font:700 10pt Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:18px 0 6px;display:flex;align-items:center;gap:7px;break-after:avoid;page-break-after:avoid}h2 span{width:11px;height:11px;border-radius:50%;background:var(--c);display:inline-block;-webkit-print-color-adjust:exact;print-color-adjust:exact}h2 small{font-weight:400;color:#777}
+.n{display:flex;gap:10px;border-left:3px solid var(--c);padding:7px 0 8px 10px;margin:0 0 8px;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.b{flex:none;width:15px;height:15px;border:1.5px solid #333;border-radius:3px;margin-top:4px;font:bold 11px Helvetica,Arial,sans-serif;line-height:13px;text-align:center}
+.x{flex:1;min-width:0}.t{white-space:normal}.t p{margin:0 0 5px}.ti{font-weight:700;margin-bottom:2px}.ti small{font:400 8.5pt Helvetica,Arial,sans-serif;color:#666}
+.done .t{text-decoration:line-through;color:#777}.m{font:9pt Helvetica,Arial,sans-serif;color:#555;margin-top:3px}.m .cat{color:var(--c);font-weight:600}
+.ln i{display:block;height:9mm;border-bottom:1px solid #b9b9b9}.pics{display:flex;gap:6px;margin-top:5px}.pics img{height:28mm;border-radius:3px}
+</style></head><body><header><h1>${esc(title)}</h1><span class="d">${esc(npDate())}${o.notes ? " · " + esc(tl("poznámky: {x}", n)) : ""}${o.ideas ? " · " + esc(tl("nápady: {x}", I.length)) : ""}</span></header>${body || `<p>${esc(tl("Nič na tlač."))}</p>`}</body></html>`;
+}
+async function printHtmlDoc(html, fname) {
+  if (!window.AndroidFS) {
+    try { const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f); f.srcdoc = html; await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 300)); f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); return; } catch (e) { console.warn(e); }
+  }
+  await saveFile(fname + ".html", html, "text/html");
+}
+function openNotePrint(fromIdeas) {
+  const o = Object.assign({}, NPR); if (fromIdeas) { o.ideas = true; }
+  const p = noteData(), cnt = what => notePrintGroups(Object.assign({}, o, { what })).reduce((a, g) => a + g.list.length, 0);
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("Poznámky na papier"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <p class="hint" style="margin:0">${esc(tl("Vytlač si poznámky s políčkom na odškrtnutie a riadkami na dopisovanie, alebo ich ulož ako obyčajný text (TXT)."))}</p>
+    <div class="field"><span>${esc(tl("Čo"))}</span><label class="chk"><input type="checkbox" id="npN"${o.notes ? " checked" : ""}> ${esc(tl("Lepiace poznámky"))}</label><label class="chk"><input type="checkbox" id="npI"${o.ideas ? " checked" : ""}> ${esc(tl("Nápady na scény (nepoužité: {x})", notePrintIdeas().length))}</label></div>
+    <label class="field"><span>${esc(tl("Ktoré poznámky"))}</span><select class="inp" id="npW">
+      <option value="filter"${o.what === "filter" ? " selected" : ""}>${esc(tl("Ako na nástenke – podľa filtra ({x})", cnt("filter")))}</option>
+      <option value="open"${o.what === "open" ? " selected" : ""}>${esc(tl("Všetky otvorené ({x})", cnt("open")))}</option>
+      <option value="all"${o.what === "all" ? " selected" : ""}>${esc(tl("Všetky aj vybavené ({x})", cnt("all")))}</option></select></label>
+    <label class="field"><span>${esc(tl("Zoskupiť"))}</span><select class="inp" id="npG">
+      <option value="cat"${o.group === "cat" ? " selected" : ""}>${esc(tl("podľa kategórie (Zapracovať, Opraviť…)"))}</option>
+      <option value="ref"${o.group === "ref" ? " selected" : ""}>${esc(tl("podľa kapitoly a postavy, v poradí knihy"))}</option>
+      <option value="none"${o.group === "none" ? " selected" : ""}>${esc(tl("nezoskupovať"))}</option></select></label>
+    <label class="field"><span>${esc(tl("Riadky na písanie pod každou poznámkou"))}</span><select class="inp" id="npL">${[0, 2, 3, 5, 8].map(x => `<option value="${x}"${o.lines === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>
+    <label class="chk"><input type="checkbox" id="npP"${o.imgs ? " checked" : ""}> ${esc(tl("Vytlačiť aj obrázky z poznámok"))}</label>
+    <div class="btnrow"><button class="btn primary" id="npPrint">${esc(tl("Tlačiť"))}</button><button class="btn" id="npTxt">${I.dl}${esc(tl("Uložiť TXT"))}</button><button class="btn ghost" id="npHtml">${esc(tl("Uložiť na tlač (HTML)"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zavrieť"))}</button></div>
+    <span class="hint">${esc(tl("Tlačiť otvorí okno tlače – môžeš tam zvoliť aj „Uložiť ako PDF“."))}</span>`, "narrow");
+  const read = () => { Object.assign(o, { notes: $("#npN", m.el).checked, ideas: $("#npI", m.el).checked, what: $("#npW", m.el).value, group: $("#npG", m.el).value, lines: +$("#npL", m.el).value, imgs: $("#npP", m.el).checked });
+    const keep = Object.assign({}, o); if (fromIdeas) keep.ideas = NPR.ideas; Object.assign(NPR, keep); try { localStorage.setItem("kronikar:noteprint", JSON.stringify(NPR)); } catch { }
+    if (!o.notes && !o.ideas) { toast(tl("Vyber poznámky alebo nápady.")); return false; } return true; };
+  const fname = () => slug((S.p.title || "kniha") + "-poznamky-" + today());
+  $("#npPrint", m.el).onclick = async () => { if (!read()) return; await printHtmlDoc(await notesPrintHtml(o), fname()); };
+  $("#npHtml", m.el).onclick = async () => { if (!read()) return; await saveFile(fname() + ".html", await notesPrintHtml(o), "text/html"); };
+  $("#npTxt", m.el).onclick = async () => { if (!read()) return; await saveFile(fname() + ".txt", notesTxt(o), "text/plain;charset=utf-8"); };
+}
+const _renderNotesNP = renderNotes;
+renderNotes = function (main) {
+  _renderNotesNP(main);
+  const bar = $(".nbar", main); if (!bar || $("#nPrint", bar)) return;
+  const b = document.createElement("button"); b.className = "btn"; b.id = "nPrint"; b.title = tl("Vytlačiť alebo uložiť ako TXT – na škrtanie a dopisovanie na papieri");
+  b.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M4 6V2h8v4M4 12H2.5V6.5h11V12H12M4 9.5h8V14H4z"/></svg>${esc(tl("Na papier"))}`;
+  b.onclick = () => openNotePrint(S.nf.view === "ideas");
+  const before = $("#nCats", bar) || $("#idQ", bar); if (before) before.before(b); else bar.appendChild(b);
+};
+</script>

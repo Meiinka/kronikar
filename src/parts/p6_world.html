@@ -23,7 +23,7 @@ function renderWorld(main) {
       <div class="pane-head"><button class="btn icon ghost backbtn" id="toCats" title="Kategórie">${I.back}</button><span class="lbl">${S.cat === "all" ? "Všetky záznamy" : esc((CAT[S.cat] || { name: "Záznamy" }).name)}</span>
         <button class="btn sm ghost" id="nameGen" title="Generátor mien – nové mená v zvuku tvojho sveta">${I.beat}<span>Mená</span></button><button class="btn sm primary" id="addEnt">${I.plus}Nový</button></div>
       <div class="searchbox">${I.search}<input class="inp" id="eq" placeholder="Hľadať vo svete" value="${esc(S.eq)}" autocomplete="off"></div>
-      <div class="wtools" id="wTools"></div><div class="mythf" id="mythF"></div><div class="mythf" id="placeF"></div><div class="mythf" id="stF"></div>
+      <div class="wtools" id="wTools"></div><div class="mythf" id="mythF"></div><div class="mythf" id="placeF"></div><div class="mythf" id="stF"></div><div class="mythf" id="starF"></div>
       <div class="elist" id="elist"></div>
     </section>
     <section class="edetail" id="edetail" aria-label="Detail záznamu"></section>
@@ -118,16 +118,27 @@ function renderEList() {
     }
   }
   list = estFilter(list);
+  /* pinned (★) entries first, optionally only them */
+  const sf = $("#starF"), nStar = list.filter(e => e.star).length;
+  if (sf) { if (!nStar) S.starOnly = false;
+    sf.innerHTML = nStar ? `<button class="ncat${!S.starOnly ? " on" : ""}" data-starf="">${esc(tl("Všetko"))} <b>${list.length}</b></button><button class="ncat${S.starOnly ? " on" : ""}" data-starf="1" style="--nc:#D4A72C"><i></i>★ ${esc(tl("Pripnuté"))} <b>${nStar}</b></button>` : "";
+    $$("[data-starf]", sf).forEach(b => b.onclick = () => { S.starOnly = !!b.dataset.starf; renderEList(); }); }
+  if (S.starOnly) list = list.filter(e => e.star);
+  list = [...list.filter(e => e.star), ...list.filter(e => !e.star)];
   if (q) list = list.filter(e => norm(e.name + " " + (e.forms || []).join(" ") + " " + e.summary + " " + Object.values(e.fields || {}).join(" ") + " " + (e.tags || []).join(" ")).includes(q));
   const thumb = e => e.photos?.[0]?.id || e.map?.img || null;
   const card = e => { try { return cardHtml(e); } catch (err) { console.warn("card", e, err); return `<button class="ecard" data-ent="${esc(e.id || "")}"><span class="en">${esc(String(e.name || tl("Bez mena")))}</span></button>`; } };
-  const cardHtml = e => `<button class="ecard${S.ent === e.id ? " sel" : ""}${thumb(e) ? " hasth" : ""}" data-ent="${e.id}" style="--cc:${catColor(e.cat)}">${noteBadge(e.id)}${thumb(e) ? `<span class="ethumb"><img data-img="${thumb(e)}" alt=""></span>` : ""}
+  const starHtml = e => `<span class="estar${e.star ? " on" : ""}" role="button" tabindex="0" data-star="${e.id}" title="${esc(tl(e.star ? "Odopnúť" : "Pripnúť navrch"))}" aria-label="${esc(tl(e.star ? "Odopnúť" : "Pripnúť navrch"))}" aria-pressed="${!!e.star}">${e.star ? "★" : "☆"}</span>`;
+  const cardHtml = e => `<button class="ecard${e.star ? " starred" : ""}${S.ent === e.id ? " sel" : ""}${thumb(e) ? " hasth" : ""}" data-ent="${e.id}" style="--cc:${catColor(e.cat)}">${starHtml(e)}${noteBadge(e.id)}${thumb(e) ? `<span class="ethumb"><img data-img="${thumb(e)}" alt=""></span>` : ""}
       ${S.cat === "all" || keyFieldOf(e)?.v ? `<span class="ek">${esc([S.cat === "all" ? CAT[e.cat]?.one : "", keyFieldOf(e)?.v].filter(Boolean).join(" · "))}</span>` : ""}${MAP_CATS.includes(e.cat) && entsBy("mapa").length ? (n => `<span class="mapbadge${n ? "" : " none"}" title="${esc(n ? tl("Na mapách: {x}", n) : tl("Nie je na žiadnej mape"))}">${I.pin}${n || "–"}</span>`)(mapCount(e.id)) : ""}<span class="en">${estDot(e)}${esc(e.name || "Bez mena")}${nicksOf(e).length ? ` <i class="nick no-tr">„${esc(nicksOf(e).join("“, „"))}“</i>` : ""}</span>${e.summary ? `<span class="es">${esc(e.summary)}</span>` : ""}</button>`;
-  el.innerHTML = list.length ? list.map(card).join("")
+  const nS = list.filter(e => e.star).length, sep = t => `<div class="estarsep">${esc(t)}</div>`;
+  el.innerHTML = list.length ? (nS && nS < list.length && !S.starOnly ? sep("★ " + tl("Pripnuté")) + list.slice(0, nS).map(card).join("") + sep(tl("Ostatné")) + list.slice(nS).map(card).join("") : list.map(card).join(""))
     : `<div class="empty">${q ? "Nič sa nenašlo." : "Zatiaľ prázdne. Pridaj prvý záznam tlačidlom Nový."}</div>`;
   hydrateImgs(el);
+  $$("[data-star]", el).forEach(st => { const tg = ev => { ev.stopPropagation(); ev.preventDefault(); toggleStar(st.dataset.star); }; st.onclick = tg; st.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") tg(ev); }; });
   $$("[data-ent]", el).forEach(b => b.onclick = () => { S.catEdit = null; S.ent = b.dataset.ent; S.worldPane = "detail"; S.confirm = null; $("#world").className = "world m-detail"; $$(".ecard", el).forEach(x => x.classList.toggle("sel", x === b)); renderEDetail(); });
 }
+function toggleStar(id) { const e = S.ents[id]; if (!e) return; if (e.star) delete e.star; else e.star = true; saveEnt(id); renderEList(); if (S.ent === id) { const b = $("#eStar"); if (b) { b.classList.toggle("on", !!e.star); b.textContent = e.star ? "★" : "☆"; b.title = tl(e.star ? "Odopnúť" : "Pripnúť navrch zoznamu"); b.setAttribute("aria-pressed", !!e.star); } } toast(e.star ? tl("„{x}“ je pripnuté navrchu.", e.name || tl("Bez mena")) : tl("Odopnuté.")); }
 function entLinks(id) { return (S.p.links || []).filter(l => (l.a === id || l.b === id) && S.ents[l.a] && S.ents[l.b]); }
 function renderEDetail() {
   const el = $("#edetail"); if (!el) return;
@@ -169,7 +180,7 @@ function renderEDetail() {
   el.innerHTML = `<div class="edetail-in">
     <div class="ehead" style="--cc:${catColor(e.cat)}">
       <div class="kind"><button class="btn icon ghost backbtn" id="toList" title="Späť na zoznam">${I.back}</button>
-        <span class="badge">${esc(cat.one)}</span>${estSelectHtml(e)}${keyFieldOf(e) ? `<span class="badge soft" id="keyBadge"${keyFieldOf(e).v ? "" : " hidden"}>${esc(keyFieldOf(e).v)}</span>` : ""}
+        <button class="btn icon ghost estarbtn${e.star ? " on" : ""}" id="eStar" title="${esc(tl(e.star ? "Odopnúť" : "Pripnúť navrch zoznamu"))}" aria-pressed="${!!e.star}">${e.star ? "★" : "☆"}</button><span class="badge">${esc(cat.one)}</span>${estSelectHtml(e)}${keyFieldOf(e) ? `<span class="badge soft" id="keyBadge"${keyFieldOf(e).v ? "" : " hidden"}>${esc(keyFieldOf(e).v)}</span>` : ""}
         <select class="inp" id="eCat" style="width:auto;font-size:12px;padding:3px 6px" aria-label="Kategória">${CATS.map(c => `<option value="${c.id}"${c.id === e.cat ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
         <span class="spacer" style="flex:1"></span>
         <button class="btn sm ghost" id="eOrder" title="Usporiadať časti karty – pre všetky záznamy v kategórii">${I.layers}<span>Usporiadať</span></button><button class="btn sm" id="eGraph">${I.net}Ukázať vo vzťahoch</button></div>
@@ -216,7 +227,7 @@ function renderEDetail() {
   $("#toList").onclick = () => { S.worldPane = "list"; $("#world").className = "world m-list"; };
   $("#eName").oninput = ev => { e.name = ev.target.value; sv(); listRefresh(); };
   const sum = $("#eSum"); autoGrow(sum); sum.oninput = () => { e.summary = sum.value; autoGrow(sum); sv(); listRefresh(); };
-  $("#eCat").onchange = ev => { e.cat = ev.target.value; saveEnt(e.id); renderWorld($("#main")); };
+  $("#eCat").onchange = ev => { changeEntCat(e, ev.target.value); renderWorld($("#main")); };
   $$("[data-field]", el).forEach(t => { const ta = t.tagName === "TEXTAREA"; if (ta) autoGrow(t); t.oninput = () => { e.fields = e.fields || {}; e.fields[t.dataset.field] = t.value; if (ta) autoGrow(t); else { const lf = t.closest(".keyfield"); if (lf) { if (lf.querySelector("span")?.textContent.endsWith("*")) lf.classList.toggle("need", !t.value.trim()); const kb = $("#keyBadge"); if (kb) { kb.textContent = t.value; kb.hidden = !t.value.trim(); } } listRefresh(); } sv(); }; });
   $$("[data-cv]", el).forEach(t => { autoGrow(t); t.oninput = () => { e.custom[+t.dataset.cv].value = t.value; autoGrow(t); sv(); }; });
   $$("[data-cl]", el).forEach(t => t.oninput = () => { e.custom[+t.dataset.cl].label = t.value; sv(); });
@@ -265,6 +276,7 @@ function renderEDetail() {
   $("#fieldCfg", el)?.addEventListener("click", () => openFieldCfg(e.cat));
   applyCardOrder(el, e);
   $("#eOrder", el)?.addEventListener("click", () => openCardOrder(el, e));
+  $("#eStar", el)?.addEventListener("click", () => toggleStar(e.id));
   $("#eGraph").onclick = () => { S.graph.sel = e.id; S.graph.root = e.id; S.mode = "graph"; $$("[data-mode]").forEach(x => x.classList.toggle("on", x.dataset.mode === "graph")); renderMode(); };
   $("#eDel")?.addEventListener("click", () => { S.confirm = { type: "ent", id: e.id }; renderEDetail(); });
   $("#eDelNo")?.addEventListener("click", () => { S.confirm = null; renderEDetail(); });

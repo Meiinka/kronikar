@@ -1,0 +1,57 @@
+<style>
+/* ---- 1.37: which World entries the text of a scene (or chapter) mentions ---- */
+.ment-g{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.ment-g .mg{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-top:4px}
+.ment-g .chips{gap:4px}
+.ment-g .chip{gap:4px;padding-right:4px}
+.ment-g .chip .mc{font:10.5px var(--f-mono);color:var(--ink-3)}
+.ment-g .chip .ma{border:0;background:none;color:var(--accent);font-weight:700;padding:0 3px;cursor:pointer;line-height:1}
+.ment-g .chip.in{opacity:.75}
+.ment-g .chipname{border:0;background:none;padding:0;cursor:pointer;color:inherit;font:inherit}
+</style>
+<script>
+/* ================= “Mentioned in the text”: World entries found in the scene by their names, name forms and nicknames =================
+   for a chapter or part: across all of its scenes */
+const MENT = { box: null, id: null };
+/* characters are often called by one part of their name (Ilsa for Ilsa Vranová, Merwen for Kráľovná Merwen):
+   capitalised name words except titles, with a short case ending (Ilsou, Ilsin) */
+const PARTRE = new Map();
+function namePartRegex(e) {
+  const key = e.name; if (PARTRE.has(key)) return PARTRE.get(key);
+  const words = String(e.name || "").split(/[\s,]+/).filter(w => w.length > 2 && /^\p{Lu}/u.test(w) && !LOOK_TITLES.test(norm(w)));
+  const pats = [...new Set(words.map(w => { const st = w.length > 3 ? w.replace(/(ová|ova|[aeiouyáéíóúý])$/u, "") : w; return reEsc(st.length > 2 ? st : w) + "\\p{Ll}{0,4}"; }))];
+  const re = pats.length && words.length > 1 ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + pats.join("|") + ")(?![\\p{L}\\p{N}])", "gu") : null;
+  if (PARTRE.size > 2000) PARTRE.clear(); PARTRE.set(key, re); return re;
+}
+function mentionCount(e, html) {
+  const full = mentions(e, html) ? (findMentions(e, html)?.count || 0) : 0;
+  if (e.cat !== "postava") return full;
+  const re = namePartRegex(e); if (!re) return full;
+  re.lastIndex = 0; const m = textOf(html).raw.match(re); return Math.max(full, m ? m.length : 0);
+}
+function mentionList(texts) {
+  const out = [];
+  Object.values(S.ents).forEach(e => {
+    if (e.cat === "mapa" || !(e.name || "").trim() || e.name.trim().length < 2) return;
+    let count = 0, sc = 0; texts.forEach(n => { const h = S.items[n.id]?.html; if (!h) return; const c = mentionCount(e, h); if (c) { count += c; sc++; } });
+    if (count) out.push({ e, count, sc });
+  });
+  return out;
+}
+function mountSceneMentions(box, n) {
+  if (!box) return; MENT.box = box; MENT.id = n.id;
+  const t = n.type === "text", texts = t ? [n] : textNodes([n]);
+  const list = mentionList(texts), linked = new Set([n.pov, n.place, ...(n.ents || [])].filter(Boolean));
+  if (!list.length) { box.innerHTML = `<span class="lbl">${esc(tl("Spomína sa v texte"))}</span><div class="hint">${esc(texts.some(x => S.items[x.id]?.html) ? tl("V texte sa zatiaľ nespomína nič zo Sveta.") : tl("Keď začneš písať, ukáže sa tu, čo zo Sveta sa v texte spomína."))}</div>`; return; }
+  const groups = [...CATS].sort((a, b) => (a.id === "postava" ? -2 : a.id === "krajina" ? -1 : 0) - (b.id === "postava" ? -2 : b.id === "krajina" ? -1 : 0)).map(c => ({ c, items: list.filter(x => x.e.cat === c.id).sort((a, b) => b.count - a.count || a.e.name.localeCompare(b.e.name, "sk")) })).filter(g => g.items.length);
+  const missing = t ? list.filter(x => !linked.has(x.e.id)) : [];
+  box.innerHTML = `<div class="fx"><span class="lbl">${esc(tl("Spomína sa v texte"))} <span class="mono" style="letter-spacing:0">${list.length}</span></span>${missing.length > 1 ? `<button class="lnk hint" id="mentAll">+ ${esc(tl("pridať všetko do Vystupujú"))}</button>` : ""}</div>
+    <div class="ment-g">${groups.map(g => `<span class="mg">${esc(g.c.name)}</span><div class="chips">${g.items.map(x => `<span class="chip${linked.has(x.e.id) ? " in" : ""}" title="${esc(t ? tl("{x}× v scéne", x.count) : tl("{x}× v {x} scénach", x.count, x.sc))}"><span class="cd" style="background:${catColor(x.e.cat)}"></span><button class="chipname no-tr" data-mgo="${x.e.id}">${esc(x.e.name)}</button><span class="mc">${x.count}×</span>${t && !linked.has(x.e.id) ? `<button class="ma" data-madd="${x.e.id}" title="${esc(tl("Pridať do Vystupujú / súvisí"))}" aria-label="${esc(tl("Pridať do Vystupujú / súvisí"))}">+</button>` : ""}</span>`).join("")}</div>`).join("")}</div>`;
+  $$("[data-mgo]", box).forEach(b => b.onclick = () => openEnt(b.dataset.mgo));
+  const add = ids => { n.ents = [...new Set([...(n.ents || []), ...ids])]; saveProject(); renderInspector(); };
+  $$("[data-madd]", box).forEach(b => b.onclick = () => add([b.dataset.madd]));
+  $("#mentAll", box)?.addEventListener("click", () => add(missing.map(x => x.e.id)));
+}
+/* refresh while writing (after a pause), only when the inspector shows that scene */
+const mentionsTick = debounce(() => { const b = MENT.box; if (!b || !b.isConnected || !S.sel) return; const f = findNode(S.sel); if (f && (f.n.id === MENT.id)) mountSceneMentions(b, f.n); }, 1500);
+</script>

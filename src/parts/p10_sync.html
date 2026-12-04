@@ -295,7 +295,7 @@ const Sync = {
       }
     }
     if (newConf.length) { this.parts.push(...newConf); this.renderBar(); }
-    if (full) await this.syncImages(pid, dir, L.ents).catch(e => console.warn("images", e));
+    if (full) await this.syncImages(pid, dir, L).catch(e => console.warn("images", e));
     if (full) await this.syncSnaps(pid, dir, L.doc).catch(e => console.warn("versions", e));
     if (wrote || readable) await this.writeReadable(pid, dir, readable);
     if (wrote) await this.dailyBackup(pid);
@@ -535,7 +535,7 @@ async function buildBackup(id, opt = {}) {
   return { format: "kronikar", version: 1, id, exported: new Date().toISOString(), project: doc,
     items: Object.fromEntries(items.map(i => [i.id, { html: i.html || "", notes: i.notes || "" }])),
     ents: Object.fromEntries(ents.map(e => { const { id: x, ...r } = e; return [x, r]; })),
-    ...(opt.images ? { images: await backupImages(ents), snaps: await backupSnaps(id, doc) } : {}) };
+    ...(opt.images ? { images: await backupImages({ ents, doc, items }), snaps: await backupSnaps(id, doc) } : {}) };
 }
 async function writeBackupToStore(data, id, replace) {
   if (replace) {

@@ -1,0 +1,175 @@
+<style>
+/* ---- 1.36: Time → Plan: drag chapters and scenes onto years and months ---- */
+.pl{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0}
+.pl-bar{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.pl-bar .inp.yr{width:84px}
+.pl-list{border-right:1px solid var(--line);overflow:auto;padding:8px;display:flex;flex-direction:column;gap:3px;background:var(--panel)}
+.pl-list .lbl{margin:8px 4px 2px}
+.pl-row{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--paper);border-radius:7px;padding:5px 8px;cursor:grab;user-select:none;-webkit-user-select:none}
+.pl-row.sc{margin-left:18px;padding:3px 8px;font-size:13px}
+.pl-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-row{flex-wrap:wrap}.pl-row .w{order:5;flex-basis:100%;padding-left:26px;font:11px var(--f-mono);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-row .w.none{color:var(--warn)}
+.pl-row .x{border:0;background:none;color:var(--ink-3);padding:0 2px;cursor:pointer;font-size:12px}
+.pl-grip{color:var(--ink-3);cursor:grab;touch-action:none;padding:0 2px;font-size:13px;letter-spacing:-2px}
+.pl-row.pick,.pl-chip.pick{outline:2px solid var(--accent);outline-offset:1px}
+.pl-board{overflow:auto;padding:10px 12px 40px;display:flex;flex-direction:column;gap:10px;position:relative}
+.pl-year{flex:none;border:1px solid var(--line);border-radius:10px;background:var(--paper);overflow:hidden}
+.pl-yh{display:flex;align-items:center;gap:8px;padding:6px 10px;font:600 13px var(--f-mono);background:var(--panel);border-bottom:1px solid var(--line-2)}
+.pl-yh .hint{font:400 11.5px var(--f-ui)}
+.pl-yh.over,.pl-cell.over{background:var(--accent-soft)}
+.pl-months{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr))}
+.pl-cell{min-width:0;min-height:58px;border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 5px 6px;display:flex;flex-direction:column;gap:3px}
+.pl-cell .mn{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.pl-chip{display:block;width:100%;text-align:left;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--ink);border-radius:6px;padding:3px 6px;font-size:12px;line-height:1.25;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.pl-chip.sc{border-style:dashed}
+.pl-chip small{display:block;color:var(--ink-3);font-size:10.5px}
+.pl-ghost{position:fixed;z-index:400;pointer-events:none;padding:5px 10px;border-radius:7px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:600;box-shadow:var(--shadow);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translate(10px,10px)}
+.pl-det{border:1px solid var(--accent);border-radius:10px;background:var(--paper);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.pl-det .tedit{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pl-hint{font-size:12.5px;color:var(--ink-2);padding:2px 4px}
+body.pl-dragging,body.pl-dragging *{cursor:grabbing !important}
+@media (max-width:760px){.pl{grid-template-columns:1fr;grid-template-rows:auto minmax(150px,38vh) minmax(0,1fr)}.pl-list{border-right:0;border-bottom:1px solid var(--line)}.pl-months{grid-template-columns:repeat(3,minmax(0,1fr))}.pl-det .tedit{grid-template-columns:1fr}}
+</style>
+<script>
+/* ================= Time → Plan: give chapters and scenes their time by dragging them onto a year or month =================
+   only scenes carry a time (n.time = {from, to?}); a chapter is the set of its scenes */
+const PL = { pid: null, open: new Set(), pick: null, undo: [], det: null, onlyEmpty: false, spread: true, range: null };
+function plUnits() {
+  return bookStructure().filter(s => s.type === "chapter").map(s => ({ id: s.loose ? "loose:" + s.node.id : s.node.id, title: s.loose ? (s.node.title || tl("Bez názvu")) + " · " + tl("scény v časti") : (chapLabel(s.n) ? chapLabel(s.n) + ": " : s.n + ". ") + (s.title || tl("Bez názvu")), scenes: s.texts, single: s.node.type === "text" }));
+}
+const plSpan = scenes => { const sp = scenes.map(n => tspan(n.time)).filter(Boolean); return sp.length ? [Math.min(...sp.map(x => x[0])), Math.max(...sp.map(x => x[1]))] : null; };
+function plWhen(scenes) {
+  const t = scenes.filter(n => tvOk(n.time?.from)); if (!t.length) return "";
+  const first = t.reduce((a, n) => tnum(n.time.from) < tnum(a.time.from) ? n : a), last = t.reduce((a, n) => { const e = tvOk(n.time.to) ? n.time.to : n.time.from, ea = tvOk(a.time.to) ? a.time.to : a.time.from; return tnum(e, true) > tnum(ea, true) ? n : a; });
+  const a = tfmt(first.time.from, true), le = tvOk(last.time.to) ? last.time.to : last.time.from, b = tfmt(le, true);
+  return (a === b ? a : a + " – " + b) + (t.length < scenes.length ? " · " + tl("{x} z {x}", t.length, scenes.length) : "");
+}
+function plRange() {
+  if (PL.range) return PL.range;
+  try { const r = JSON.parse(localStorage.getItem("kronikar:plrange:" + S.p.id) || "null"); if (r && isFinite(r[0]) && isFinite(r[1])) return (PL.range = r); } catch { }
+  const ys = allTexts().map(n => n.time).filter(t => tvOk(t?.from)).flatMap(t => [+t.from.y, tvOk(t.to) ? +t.to.y : +t.from.y]);
+  if (ys.length) return (PL.range = [Math.min(...ys), Math.max(...ys) + 1]);
+  /* nothing in the book has a time yet: start where the world's own dates are (births, events), else at year 1 */
+  const wy = [...Object.values(S.ents).flatMap(e => [e.time?.from, ...(e.evs || []).map(v => v.time?.from)]), ...(S.p.links || []).map(l => l.time?.from)].filter(tvOk).map(t => +t.y).sort((a, b) => a - b);
+  if (wy.length) { const mid = wy[Math.floor(wy.length * .75)]; return (PL.range = [mid - 1, mid + 2]); }
+  return (PL.range = [1, 3]);
+}
+function plSetRange(a, b) { a = Math.round(a); b = Math.round(b); if (!isFinite(a) || !isFinite(b)) return; if (b < a) [a, b] = [b, a]; if (b - a > 60) b = a + 60; PL.range = [a, b]; try { localStorage.setItem("kronikar:plrange:" + S.p.id, JSON.stringify(PL.range)); } catch { } }
+function plScenesOf(key) { if (key.startsWith("s:")) { const f = findNode(key.slice(2)); return f ? [f.n] : []; } const u = plUnits().find(u => u.id === key); return u ? u.scenes : []; }
+function plLabel(key) { if (key.startsWith("s:")) { const f = findNode(key.slice(2)); return f ? f.n.title || tl("Bez názvu") : ""; } return plUnits().find(u => u.id === key)?.title || ""; }
+/* set the time of scenes; a whole chapter can be spread month by month over a period */
+function plApply(key, from, to, opt = {}) {
+  const sc = plScenesOf(key).filter(n => !(opt.onlyEmpty && tvOk(n.time?.from))); if (!sc.length) { toast(tl("Všetky scény už majú čas.")); return 0; }
+  PL.undo.push(sc.map(n => ({ id: n.id, time: n.time ? clone(n.time) : null }))); if (PL.undo.length > 30) PL.undo.shift();
+  const M = cal().months.length, idx = tv => tv.y * M + ((tv.m || 1) - 1), back = i => ({ y: Math.floor(i / M), m: (i % M + M) % M + 1 });
+  if (to && sc.length > 1 && opt.spread && from.m && to.m && idx(to) > idx(from)) {
+    const a = idx(from), b = idx(to);
+    sc.forEach((n, i) => { n.time = { from: back(Math.round(a + (b - a) * i / (sc.length - 1))) }; });
+  } else sc.forEach(n => { n.time = Object.assign({ from: clone(from) }, to && tnum(to, true) > tnum(from) ? { to: clone(to) } : {}); });
+  saveProject(); return sc.length;
+}
+function plUndo() { const u = PL.undo.pop(); if (!u) return; u.forEach(x => { const f = findNode(x.id); if (!f) return; if (x.time) f.n.time = x.time; else delete f.n.time; }); saveProject(); toast(tl("Vrátené späť.")); }
+function plClear(key) { const sc = plScenesOf(key).filter(n => n.time); if (!sc.length) return; PL.undo.push(sc.map(n => ({ id: n.id, time: clone(n.time) }))); sc.forEach(n => delete n.time); saveProject(); }
+
+function renderPlan(main) {
+  if (PL.pid !== S.p.id) { PL.pid = S.p.id; PL.open = new Set(); PL.pick = null; PL.undo = []; PL.det = null; PL.range = null; }
+  const U = plUnits(), c = cal(), [y0, y1] = plRange();
+  /* what sits in which cell: a chapter at the month of its first scene; scenes on their own when their chapter is spread out */
+  const cells = {}, put = (k, v) => (cells[k] = cells[k] || []).push(v);
+  U.forEach(u => {
+    const t = u.scenes.filter(n => tvOk(n.time?.from)); if (!t.length) return;
+    const keys = new Set(t.map(n => n.time.from.y + "|" + (n.time.from.m || 0)));
+    if (keys.size === 1 && t.length === u.scenes.length) { const [k] = keys; put(k, { key: u.id, t: u.title, sub: tvOk(t[0].time.to) ? "→ " + tfmt(t[0].time.to, true) : "", ch: true }); return; }
+    t.forEach(n => put(n.time.from.y + "|" + (n.time.from.m || 0), { key: "s:" + n.id, t: n.title || tl("Bez názvu"), sub: u.single ? "" : u.title, ch: false }));
+  });
+  const outside = U.flatMap(u => u.scenes).filter(n => tvOk(n.time?.from) && (+n.time.from.y < y0 || +n.time.from.y > y1)).length;
+  const chip = x => `<button class="pl-chip${x.ch ? "" : " sc"}${PL.pick === x.key ? " pick" : ""}" data-pk="${esc(x.key)}"><span class="no-tr">${esc(x.t)}</span>${x.sub ? `<small class="no-tr">${esc(x.sub)}</small>` : ""}</button>`;
+  const years = []; for (let y = y0; y <= y1; y++) years.push(y);
+  main.innerHTML = `<div class="pl" style="flex:1">
+    <div class="pl-bar">
+      <div class="segs small tl-modes"><button class="seg" data-tlm="lanes">${esc(tl("Pruhy"))}</button><button class="seg" data-tlm="axis">${esc(tl("Os"))}</button><button class="seg on" data-tlm="plan">${esc(tl("Rozvrhnúť"))}</button></div>
+      <label class="chk">${esc(tl("Roky od"))} <input class="inp yr mono" type="number" id="plY0" value="${y0}"></label><label class="chk">${esc(tl("do"))} <input class="inp yr mono" type="number" id="plY1" value="${y1}"></label>
+      <label class="chk" title="${esc(tl("Scény, ktoré už čas majú, ostanú tak, ako sú."))}"><input type="checkbox" id="plEmpty"${PL.onlyEmpty ? " checked" : ""}> ${esc(tl("Len scénam bez času"))}</label>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn sm" id="plUndo"${PL.undo.length ? "" : " disabled"}>↶ ${esc(tl("Vrátiť krok"))}</button><button class="btn sm" id="plCal">${esc(tl("Kalendár"))}</button>
+    </div>
+    <aside class="pl-list" id="plList">
+      <div class="pl-hint">${esc(tl("Potiahni kapitolu alebo scénu na mesiac alebo na rok. Na mobile ťukni na kapitolu a potom na mesiac."))}</div>
+      ${PL.det ? plDetHtml() : ""}
+      ${U.map(u => { const w = plWhen(u.scenes), open = PL.open.has(u.id) && !u.single; return `<div class="pl-row${PL.pick === u.id ? " pick" : ""}" data-pk="${esc(u.id)}"><span class="pl-grip" aria-hidden="true">⋮⋮</span>${u.single ? "" : `<button class="x" data-plo="${esc(u.id)}" aria-label="${esc(tl("Scény"))}">${open ? "▾" : "▸"}</button>`}<span class="t no-tr">${esc(u.title)}</span><span class="w${w ? "" : " none"} no-tr">${esc(w || tl("bez času"))}</span><button class="x" data-pld="${esc(u.id)}" title="${esc(tl("Presný čas"))}">✎</button></div>${open ? u.scenes.map(n => `<div class="pl-row sc${PL.pick === "s:" + n.id ? " pick" : ""}" data-pk="s:${n.id}"><span class="pl-grip" aria-hidden="true">⋮⋮</span><span class="t no-tr">${esc(n.title || tl("Bez názvu"))}</span><span class="w${tvOk(n.time?.from) ? "" : " none"} no-tr">${esc(tvOk(n.time?.from) ? trange(n.time).replace(" " + c.era, "") : tl("bez času"))}</span><button class="x" data-pld="s:${n.id}" title="${esc(tl("Presný čas"))}">✎</button></div>`).join("") : ""}`; }).join("") || `<div class="empty">${esc(tl("Rukopis zatiaľ nemá kapitoly."))}</div>`}
+    </aside>
+    <section class="pl-board" id="plBoard">
+      ${outside ? `<div class="pl-hint">${esc(tl("Scény s časom mimo zobrazených rokov: {x}. Zmeň rozsah rokov hore.", outside))}</div>` : ""}
+      ${years.map(y => `<div class="pl-year"><div class="pl-yh" data-drop="${y}|0"><span>${y}${c.era ? " " + esc(c.era) : ""}</span>${(cells[y + "|0"] || []).length ? "" : `<span class="hint">${esc(tl("sem pusti pre celý rok"))}</span>`}</div>${(cells[y + "|0"] || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line-2)" data-drop="${y}|0">${cells[y + "|0"].map(chip).join("")}</div>` : ""}
+        <div class="pl-months" style="--cols:${c.months.length <= 8 ? c.months.length : Math.ceil(c.months.length / 2)}">${c.months.map((mn, i) => `<div class="pl-cell" data-drop="${y}|${i + 1}"><span class="mn">${esc(mn)}</span>${(cells[y + "|" + (i + 1)] || []).map(chip).join("")}</div>`).join("")}</div></div>`).join("")}
+      <div class="btnrow"><button class="btn sm" id="plMore">+ ${esc(tl("ďalší rok"))}</button><button class="btn sm ghost" id="plLess"${y1 > y0 ? "" : " disabled"}>− ${esc(tl("posledný rok"))}</button></div>
+    </section>
+  </div>`;
+  const again = () => renderPlan(main);
+  $$("[data-tlm]", main).forEach(b => b.onclick = () => { TL.mode = b.dataset.tlm; try { localStorage.setItem("kronikar:tlmode", TL.mode); } catch { } renderMode(); });
+  $("#plY0", main).onchange = ev => { plSetRange(+ev.target.value, y1); again(); };
+  $("#plY1", main).onchange = ev => { plSetRange(y0, +ev.target.value); again(); };
+  $("#plMore", main).onclick = () => { plSetRange(y0, y1 + 1); again(); };
+  $("#plLess", main).onclick = () => { plSetRange(y0, y1 - 1); again(); };
+  $("#plEmpty", main).onchange = ev => { PL.onlyEmpty = ev.target.checked; };
+  $("#plUndo", main).onclick = () => { plUndo(); again(); };
+  $("#plCal", main).onclick = () => openCalendar(again);
+  $$("[data-plo]", main).forEach(b => b.onclick = ev => { ev.stopPropagation(); const k = b.dataset.plo; if (PL.open.has(k)) PL.open.delete(k); else PL.open.add(k); again(); });
+  $$("[data-pld]", main).forEach(b => b.onclick = ev => { ev.stopPropagation(); PL.det = b.dataset.pld; PL.pick = null; again(); setTimeout(() => $(".pl-det .ty", main)?.focus(), 30); });
+  bindPlDet(main, again);
+  if (PL.scrollTo != null) { const yh = $(`.pl-yh[data-drop="${PL.scrollTo}|0"]`, main); PL.scrollTo = null; yh?.scrollIntoView({ block: "start" }); }
+  /* dropping: by dragging (mouse, pen, finger on the grip or a chip) or by tapping an item and then a month */
+  const drop = (key, target) => {
+    const [y, m] = target.split("|").map(Number), from = Object.assign({ y }, m ? { m } : {});
+    const n = plApply(key, from, null, { onlyEmpty: PL.onlyEmpty });
+    PL.pick = null; again(); if (n) toast(tl("{x}: {x}", plLabel(key), tfmt(from, true)) + (n > 1 ? " · " + n + " " + tl(plural(n, "scéna", "scény", "scén")) : ""));
+  };
+  $$("[data-drop]", main).forEach(z => z.addEventListener("click", ev => { if (!PL.pick || ev.target.closest("[data-pk]")) return; drop(PL.pick, z.dataset.drop); }));
+  $$("[data-pk]", main).forEach(el => {
+    el.addEventListener("click", ev => { if (ev.target.closest(".x")) return; if (el._plHandled) { el._plHandled = false; return; } ev.stopPropagation(); PL.pick = PL.pick === el.dataset.pk ? null : el.dataset.pk; $$("[data-pk]", main).forEach(x => x.classList.toggle("pick", x.dataset.pk === PL.pick)); if (PL.pick) toast(tl("Teraz ťukni na mesiac alebo rok.")); });
+    el.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0 || ev.target.closest(".x")) return;
+      const fromGrip = !!ev.target.closest(".pl-grip") || el.classList.contains("pl-chip") || ev.pointerType === "mouse";
+      if (!fromGrip) return;
+      el._plHandled = true;
+      const key = el.dataset.pk, sx = ev.clientX, sy = ev.clientY; let ghost = null, over = null, moved = false;
+      const board = $("#plBoard", main), list = $("#plList", main);
+      let scrollT = null; const autoScroll = (x, y) => { clearInterval(scrollT); const r = board.getBoundingClientRect(); const dy = y < r.top + 40 ? -14 : y > r.bottom - 40 ? 14 : 0; if (dy && x > r.left && x < r.right) scrollT = setInterval(() => board.scrollTop += dy, 30); };
+      const move = e => {
+        if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
+        if (!moved) { moved = true; ghost = document.createElement("div"); ghost.className = "pl-ghost no-tr"; ghost.textContent = plLabel(key); document.body.appendChild(ghost); document.body.classList.add("pl-dragging"); try { el.setPointerCapture(e.pointerId); } catch { } }
+        e.preventDefault(); ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px";
+        const t = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-drop]");
+        if (t !== over) { over?.classList.remove("over"); over = t; over?.classList.add("over"); }
+        autoScroll(e.clientX, e.clientY);
+      };
+      const up = e => {
+        el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); clearInterval(scrollT);
+        document.body.classList.remove("pl-dragging"); ghost?.remove(); over?.classList.remove("over");
+        if (moved) { if (over && e.type === "pointerup") drop(key, over.dataset.drop); return; }
+        PL.pick = PL.pick === key ? null : key; $$("[data-pk]", main).forEach(x => x.classList.toggle("pick", x.dataset.pk === PL.pick));
+        if (PL.pick) toast(tl("Teraz ťukni na mesiac alebo rok."));
+      };
+      el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    });
+  });
+}
+/* exact time for a chapter or scene: from / to, and for a chapter optionally spread month by month */
+function plDetHtml() {
+  const key = PL.det, sc = plScenesOf(key); if (!sc.length) { PL.det = null; return ""; }
+  const first = sc.find(n => tvOk(n.time?.from)), t = first ? first.time : {}, last = [...sc].reverse().find(n => tvOk(n.time?.from));
+  const to = sc.length > 1 && last && last !== first ? (tvOk(last.time.to) ? last.time.to : last.time.from) : t.to;
+  return `<div class="pl-det"><b class="no-tr">${esc(plLabel(key))}</b>
+    <div class="tedit"><div class="field"><span>${esc(tl("Od"))}</span>${timeInput("from", t.from)}</div><div class="field"><span>${esc(tl("Do"))} <small class="hint">${esc(tl("voliteľné"))}</small></span>${timeInput("to", to)}</div></div>
+    ${sc.length > 1 ? `<label class="chk"><input type="radio" name="plsp" value="1"${PL.spread ? " checked" : ""}> ${esc(tl("Rozložiť scény postupne po mesiacoch"))}</label><label class="chk"><input type="radio" name="plsp" value="0"${PL.spread ? "" : " checked"}> ${esc(tl("Každá scéna celé obdobie"))}</label>` : ""}
+    <div class="btnrow"><button class="btn sm primary" id="pdOk">${esc(tl("Použiť"))}</button><button class="btn sm" id="pdNo">${esc(tl("Zavrieť"))}</button><span class="spacer" style="flex:1"></span><button class="btn sm ghost danger" id="pdClr">${esc(tl("Zrušiť čas"))}</button></div></div>`;
+}
+function bindPlDet(main, again) {
+  const box = $(".pl-det", main); if (!box) return;
+  $$("[name=plsp]", box).forEach(r => r.onchange = () => { PL.spread = r.value === "1"; });
+  $("#pdNo", box).onclick = () => { PL.det = null; again(); };
+  $("#pdClr", box).onclick = () => { plClear(PL.det); PL.det = null; again(); toast(tl("Čas zrušený.")); };
+  $("#pdOk", box).onclick = () => { const from = readTime($('[data-ti="from"]', box)), to = readTime($('[data-ti="to"]', box)); if (!from) { toast(tl("Zadaj aspoň rok.")); $(".ty", box).focus(); return; } plApply(PL.det, from, to, { spread: PL.spread }); const ys = [from.y, (to || from).y]; const [a, b] = plRange(); if (Math.min(...ys) < a || Math.max(...ys) > b) { const lo = Math.min(a, ...ys), hi = Math.max(b, ...ys); if (hi - lo <= 30) plSetRange(lo, hi); else plSetRange(Math.min(...ys), Math.max(...ys) + 1); } PL.det = null; PL.scrollTo = from.y; again(); toast(tl("Čas uložený.")); };
+}
+</script>

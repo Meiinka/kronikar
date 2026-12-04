@@ -15,6 +15,7 @@ function renderGraph(main) {
       <div class="gtools">
         <div class="seg" role="group" aria-label="Zobrazenie"><button data-gm="net" class="${g.mode === "net" ? "on" : ""}">Sieť</button><button data-gm="tree" class="${g.mode === "tree" ? "on" : ""}">Strom</button><button data-gm="fam">${esc(tl("Rodokmeň"))}</button></div>
         ${g.mode === "tree" ? `<label class="chk" style="gap:6px"><span class="hint">Koreň</span><select class="inp" id="gRoot" style="width:auto;max-width:200px;padding:4px 8px">${allEntOptions().replace(`value="${g.root}"`, `value="${g.root}" selected`)}</select></label>` : ""}
+        ${gFocusTools()}
         <button class="btn sm" id="gLabels" aria-pressed="${g.labels}">Popisy vzťahov</button>
         <button class="btn sm" id="gPast" aria-pressed="${g.showPast !== false}" title="Zobraziť aj vzťahy, ktoré už neplatia">Minulé vzťahy</button>
         <button class="btn sm" id="gConnect" aria-pressed="${!!g.connect}">${I.link}Spájať</button>
@@ -40,10 +41,11 @@ function renderGraph(main) {
   $$("[data-gf]", main).forEach(b => b.onclick = () => { const c = b.dataset.gf; g.off.has(c) ? g.off.delete(c) : g.off.add(c); b.classList.toggle("off"); g.fitted = false; buildGraph(); });
   $$("[data-z]", main).forEach(b => b.onclick = () => { const svg = $("#gsvg").getBoundingClientRect(); zoomAt(svg.width / 2, svg.height / 2, +b.dataset.z); });
   $("#gFit").onclick = fitGraph;
+  bindGFocus(main);
   bindGraphPointer();
   buildGraph();
 }
-function visibleEnts() { return Object.values(S.ents).filter(e => !S.graph.off.has(e.cat)); }
+function visibleEnts() { const ring = focusSet(); if (ring) return Object.keys(ring).map(id => S.ents[id]); return Object.values(S.ents).filter(e => !S.graph.off.has(e.cat)); }
 function buildGraph(reheat) {
   stopSim();
   const g = S.graph, vis = visibleEnts(), vset = new Set(vis.map(e => e.id));
@@ -55,7 +57,9 @@ function buildGraph(reheat) {
   G.byId = Object.fromEntries(G.nodes.map(n => [n.id, n]));
   G.edges = links.map(l => ({ l, s: G.byId[l.a], t: G.byId[l.b], tree: false }));
   G.hidden = 0;
+  const ring = focusSet();
   if (g.mode === "tree") layoutTree();
+  else if (ring) layoutFocus(ring);
   else {
     const pos = S.p.graphPos || {}, ci = Object.fromEntries(CATS.map((c, i) => [c.id, i]));
     let fresh = 0;
@@ -113,7 +117,7 @@ function runSim(alpha = 1) {
   };
   sim.raf = requestAnimationFrame(step);
 }
-function savePositions() { if (S.graph.mode !== "net") return; const pos = S.p.graphPos = S.p.graphPos || {}; G.nodes.forEach(n => pos[n.id] = [Math.round(n.x), Math.round(n.y)]); saveProject(); }
+function savePositions() { if (S.graph.mode !== "net" || focusSet()) return; const pos = S.p.graphPos = S.p.graphPos || {}; G.nodes.forEach(n => pos[n.id] = [Math.round(n.x), Math.round(n.y)]); saveProject(); }
 
 function edgePts(s, t) {
   const dx = t.x - s.x, dy = t.y - s.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -228,6 +232,7 @@ function renderGSide() {
     return;
   }
   const e = g.sel && S.ents[g.sel];
+  if (!e && focusSet() && gFocusPanel(el)) return;
   if (!e) {
     const nL = (S.p.links || []).length, nE = Object.keys(S.ents).length;
     el.innerHTML = `<span class="lbl">Mapa vzťahov</span>
@@ -240,13 +245,14 @@ function renderGSide() {
   el.innerHTML = `<div style="--cc:${catColor(e.cat)}"><span class="badge">${esc(CAT[e.cat]?.one)}</span></div>
     <h3 style="font-family:var(--f-display);font-size:22px;margin:0;line-height:1.2">${esc(e.name || "Bez mena")}</h3>
     ${e.summary ? `<p class="muted" style="margin:0;font-family:var(--f-display);font-style:italic">${esc(e.summary)}</p>` : ""}
-    <div class="btnrow"><button class="btn sm primary" id="gOpen">Otvoriť vo Svete</button><button class="btn sm" id="gAsRoot">${I.tree}Strom odtiaľto</button></div>
+    <div class="btnrow"><button class="btn sm primary" id="gOpen">Otvoriť vo Svete</button><button class="btn sm" id="gAsRoot">${I.tree}Strom odtiaľto</button>${g.mode === "net" && g.focus !== e.id ? `<button class="btn sm" id="gAsFocus">${esc(tl("Zamerať sa naň"))}</button>` : ""}</div>
     <div class="insp-sec"><span class="lbl">Prepojenia</span>${links.length ? `<div class="rels">${links.slice().sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0)).map(l => { const out = l.a === e.id, o = S.ents[out ? l.b : l.a]; return `<div class="rel${l.past ? " past" : ""}" style="grid-template-columns:minmax(0,1fr) auto auto"><button class="tgt" data-gsel="${o.id}"><span class="cd" style="background:${catColor(o.cat)}"></span><span><i class="hint">${esc(relText(l, e.id))}</i> ${esc(o.name)}${l.when ? ` <small class="hint">· ${esc(l.when)}</small>` : ""}</span></button><button class="btn sm ghost pastbtn" data-gpast="${l.id}" title="Prepnúť aktuálny / minulý">${l.past ? "minulý" : "aktuálny"}</button><button class="btn icon ghost" data-grm="${l.id}" title="Odstrániť">×</button></div>`; }).join("")}</div>` : '<div class="empty">Bez prepojení.</div>'}</div>
     <div class="insp-sec"><span class="lbl">Rýchlo prepojiť</span>
       <input class="inp" id="gqLabel" list="gqSug" placeholder="Vzťah (napr. vyznáva)" autocomplete="off"><datalist id="gqSug"></datalist>
       <select class="inp" id="gqTarget"><option value="">S čím…</option>${allEntOptions([e.id])}</select>
       <button class="btn" id="gqAdd">${I.link}Prepojiť</button></div><button class="lnk hint rt-open" data-reltypes>${esc(tl("Upraviť zoznam vzťahov"))}</button>`;
   $("#gOpen").onclick = () => openEnt(e.id);
+  $("#gAsFocus", el)?.addEventListener("click", () => { g.focus = e.id; g.sel = null; g.fitted = false; renderGraph($("#main")); });
   $("#gAsRoot").onclick = () => { g.root = e.id; g.mode = "tree"; g.fitted = false; renderGraph($("#main")); };
   $$("[data-gsel]", el).forEach(b => b.onclick = () => { g.sel = b.dataset.gsel; drawGraph(); renderGSide(); });
   $$("[data-gpast]", el).forEach(b => b.onclick = () => { const l = S.p.links.find(x => x.id === b.dataset.gpast); if (l) { l.past = !l.past; saveProject(); buildGraph(); } });

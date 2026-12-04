@@ -1,0 +1,115 @@
+<style>
+/* ---- 1.38: pictures and GIFs in sticky notes, in the inspector of chapters and scenes, and right in the text ---- */
+.pics{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pic{position:relative;width:72px;height:72px;border-radius:7px;overflow:hidden;border:1px solid var(--line);background:var(--panel);padding:0;cursor:zoom-in}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic .gif{position:absolute;left:3px;bottom:3px;font:700 9px var(--f-mono);background:rgba(0,0,0,.6);color:#fff;border-radius:3px;padding:0 3px}
+.picadd{width:72px;height:72px;border-radius:7px;border:1.5px dashed var(--line);background:none;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;cursor:pointer}
+.picadd svg{width:18px;height:18px}
+.picbox.drag{outline:2px dashed var(--accent);outline-offset:3px;border-radius:8px}
+.sticky .st-pics{margin:2px 0 4px}.sticky .st-pics:empty{display:none}
+.sticky .pic,.sticky .picadd{width:56px;height:56px}
+.picview .kmodal-in{width:min(980px,100%);align-items:center}
+.picview img{max-width:100%;max-height:calc(100vh - 170px);border-radius:8px;object-fit:contain;background:var(--panel)}
+.picview .btnrow{align-self:stretch}
+/* in the text */
+#ed p.kimgp{text-indent:0;text-align:center;margin:.6em 0}
+#ed img[data-img]{max-width:100%;max-height:420px;border-radius:6px;vertical-align:middle;cursor:default}
+#ed img[data-img]:not([src]){min-width:120px;min-height:60px;background:var(--panel);border:1px dashed var(--line)}
+.readthrough img[data-img]{max-width:100%;max-height:420px;border-radius:6px}
+</style>
+<script>
+/* ================= pictures: kept like entry photos (IndexedDB + <book>/obrazky), referenced by id ================= */
+const isGif = f => /gif$/i.test(f.type || "") || /\.gif$/i.test(f.name || "");
+/* GIFs keep their animation (stored as they are); other pictures are scaled down to save space */
+async function addPicture(file) {
+  if (isGif(file)) {
+    if (file.size > 15 * 1024 * 1024) throw new Error(tl("GIF je príliš veľký (najviac 15 MB)."));
+    let w = 0, h = 0; try { const b = await createImageBitmap(file); w = b.width; h = b.height; } catch { }
+    const id = uid("i"); await IMG.put(id, file); if (S.p) Sync.putImage(S.p.id, id, file);
+    return { id, w, h, gif: true };
+  }
+  return addImage(file, 1600, .85);
+}
+async function addPictures(files) {
+  files = (files || []).filter(isImageFile); const out = [];
+  for (const f of files) { try { out.push(await addPicture(f)); } catch (e) { console.warn(e); toast(e.message || tl("Tento obrázok sa nedá načítať (skús JPG alebo PNG).")); } }
+  return out;
+}
+/* every picture a book uses: entries, sticky notes, chapters and scenes, and pictures in the text */
+function bookImageIds(L) {
+  const s = entImageIds(L.ents || {}), doc = L.doc || {};
+  (doc.stickies || []).forEach(n => (n.imgs || []).forEach(p => p.id && s.add(p.id)));
+  const pr = doc.promo || {}; (pr.lib || []).forEach(p => p.id && s.add(p.id)); (pr.bgs || []).forEach(b => b.img && s.add(b.img)); for (const m of JSON.stringify([pr.drafts || [], pr.tpls || [], pr.card || {}]).matchAll(/"img":"([^"]+)"/g)) s.add(m[1]); (pr.catches || []).forEach(k => k.img && s.add(k.img));
+  if (doc.binder) walk(doc.binder, n => { (n.imgs || []).forEach(p => p.id && s.add(p.id)); });
+  (doc.ideas || []).forEach(d => { if (d.html && d.html.includes("data-img")) for (const m of d.html.matchAll(/data-img="([^"]+)"/g)) s.add(m[1]); const fr = d.from; if (fr) [fr.meta, ...(fr.scenes || []).map(x => x.meta)].forEach(m => ((m && m.imgs) || []).forEach(p => p.id && s.add(p.id))); });
+  Object.values(L.items || {}).forEach(it => { const h = it && it.html; if (h && h.includes("data-img")) for (const m of h.matchAll(/data-img="([^"]+)"/g)) s.add(m[1]); });
+  return s;
+}
+/* a row of thumbnails with "+ add"; drop or paste pictures onto the box */
+/* get(): the list or undefined (reading never changes the book), make(): creates the list when the first picture is added */
+function mountPics(box, get, make, save, opt = {}) {
+  const list = () => get() || [];
+  if (!box) return;
+  const draw = () => {
+    const L = list();
+    box.innerHTML = `${opt.label ? `<span class="lbl">${esc(tl(opt.label))}${L.length ? ` <span class="mono" style="letter-spacing:0">${L.length}</span>` : ""}</span>` : ""}<div class="pics">${L.map((p, i) => `<button class="pic" data-pic="${i}" aria-label="${esc(tl("Zobraziť obrázok"))}"><img data-img="${p.id}" alt="">${p.gif ? `<span class="gif">GIF</span>` : ""}</button>`).join("")}${opt.tile === false ? "" : `<button class="picadd" data-picadd title="${esc(tl("Pridať obrázok alebo GIF – aj pretiahnutím alebo vložením (Ctrl+V)"))}">${I.img}<span>${esc(tl("Obrázok"))}</span></button>`}</div>${opt.hint && !L.length ? `<span class="hint">${esc(tl(opt.hint))}</span>` : ""}`;
+    box.classList.add("picbox"); hydrateImgs(box);
+    $$("[data-pic]", box).forEach(b => b.onclick = () => openPicView(list(), +b.dataset.pic, i => { const L2 = list(), p = L2[i]; L2.splice(i, 1); dropImage(p.id); save(); draw(); }));
+    $("[data-picadd]", box)?.addEventListener("click", async () => add(await pickFiles(true)));
+  };
+  const add = async files => { const got = await addPictures(files); if (!got.length) return; make().push(...got); save(); draw(); toast(tl("Pridané obrázky: {x}", got.length)); };
+  bindDrop(box, add);
+  box.addEventListener("paste", ev => { const f = [...(ev.clipboardData?.files || [])].filter(isImageFile); if (!f.length) return; ev.preventDefault(); add(f); });
+  draw();
+  return { add, draw };
+}
+function openPicView(list, i, onDelete) {
+  const show = () => {
+    const p = list[i]; if (!p) { m.close(); return; }
+    $(".pv-body", m.el).innerHTML = `<img data-img="${p.id}" alt="">`; hydrateImgs(m.el);
+    $(".pv-n", m.el).textContent = list.length > 1 ? (i + 1) + " / " + list.length : "";
+  };
+  const m = modal(`<div class="rt-h" style="align-self:stretch"><span class="pv-n hint"></span><span class="spacer" style="flex:1"></span><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <div class="pv-body"></div>
+    <div class="btnrow">${list.length > 1 ? `<button class="btn sm" id="pvPrev">‹</button><button class="btn sm" id="pvNext">›</button>` : ""}<span class="spacer" style="flex:1"></span><button class="btn sm" id="pvSave">${I.dl}${esc(tl("Uložiť"))}</button>${onDelete ? `<button class="btn sm ghost danger" id="pvDel">${I.trash}${esc(tl("Odstrániť"))}</button>` : ""}</div>`, "picview");
+  $("#pvPrev", m.el)?.addEventListener("click", () => { i = (i - 1 + list.length) % list.length; show(); });
+  $("#pvNext", m.el)?.addEventListener("click", () => { i = (i + 1) % list.length; show(); });
+  $("#pvSave", m.el).onclick = async () => { const p = list[i], b = await IMG.blob(p.id); if (b) saveFile("obrazok-" + p.id + (p.gif ? ".gif" : ".jpg"), b, p.gif ? "image/gif" : "image/jpeg"); };
+  $("#pvDel", m.el)?.addEventListener("click", () => { onDelete(i); list = list.filter((_, k) => k !== i); if (!list.length) return m.close(); i = Math.min(i, list.length - 1); show(); });
+  show();
+}
+
+/* ---------- pictures right in the text of a scene ---------- */
+function edPics(c, ed, n) {
+  hydrateImgs(ed);
+  let saved = null;
+  const keep = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer)) saved = s.getRangeAt(0).cloneRange(); };
+  ed.addEventListener("keyup", keep); ed.addEventListener("mouseup", keep); ed.addEventListener("blur", keep);
+  const insert = async (files, range) => {
+    const got = await addPictures(files); if (!got.length) return;
+    ed.focus(); const s = getSelection(); const r = range || saved;
+    if (r) { s.removeAllRanges(); s.addRange(r); } else { const rr = document.createRange(); rr.selectNodeContents(ed); rr.collapse(false); s.removeAllRanges(); s.addRange(rr); }
+    /* a picture is its own paragraph, after the paragraph with the cursor */
+    let at = s.rangeCount ? s.getRangeAt(0).startContainer : null; if (at && at.nodeType === 3) at = at.parentNode;
+    let block = at && at !== ed ? at.closest("p,blockquote,div,h1,h2,h3") : null; if (block && !ed.contains(block)) block = null; if (block === ed) block = null;
+    let last = block;
+    got.forEach(pic => { const pp = document.createElement("p"); pp.className = "kimgp"; const im = document.createElement("img"); im.dataset.img = pic.id; im.alt = ""; pp.appendChild(im); if (last) last.after(pp); else ed.appendChild(pp); last = pp; });
+    if (!last.nextElementSibling) { const np = document.createElement("p"); np.innerHTML = "<br>"; last.after(np); }
+    const nr = document.createRange(); nr.setStart(last.nextElementSibling, 0); nr.collapse(true); s.removeAllRanges(); s.addRange(nr);
+    hydrateImgs(ed); ed.dispatchEvent(new Event("input", { bubbles: true }));
+    toast(got.length === 1 ? tl("Obrázok vložený do textu.") : tl("Pridané obrázky: {x}", got.length));
+  };
+  const btn = $("#edImg", c);
+  if (btn) { btn.addEventListener("mousedown", e => { e.preventDefault(); keep(); }); btn.onclick = async () => insert(await pickFiles(true)); }
+  /* pasted or dropped picture files go into the text (before the editor's own paste handling) */
+  c.addEventListener("paste", ev => { if (!ed.contains(ev.target)) return; const f = [...(ev.clipboardData?.files || [])].filter(isImageFile); if (!f.length) return; ev.preventDefault(); ev.stopImmediatePropagation(); keep(); insert(f); }, true);
+  ed.addEventListener("dragover", ev => { if ([...(ev.dataTransfer?.items || [])].some(i => i.kind === "file")) ev.preventDefault(); });
+  ed.addEventListener("drop", ev => {
+    const f = [...(ev.dataTransfer?.files || [])].filter(isImageFile); if (!f.length) return; ev.preventDefault();
+    let r = null; if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(ev.clientX, ev.clientY); insert(f, r && ed.contains(r.startContainer) ? r : null);
+  });
+  /* a click on a picture in the text opens it big */
+  ed.addEventListener("dblclick", ev => { const im = ev.target.closest?.("img[data-img]"); if (!im) return; const all = $$("img[data-img]", ed).map(x => ({ id: x.dataset.img })); openPicView(all, all.findIndex(x => x.id === im.dataset.img), null); });
+}
+</script>

@@ -1,0 +1,19 @@
+<style>
+/* ---- 1.52: link to "Odložené" under the structure of the book ---- */
+#binder .bshelf{display:flex;align-items:center;gap:7px;width:calc(100% - 12px);margin:12px 6px 6px;padding:6px 8px;border:1px dashed var(--line);border-radius:7px;background:none;color:var(--ink-2);font:13px var(--f-ui);cursor:pointer;text-align:left}
+#binder .bshelf:hover{border-color:var(--accent);color:var(--accent)}
+#binder .bshelf svg{width:15px;height:15px;flex:none}
+#binder .bshelf b{margin-left:auto;font:600 11px var(--f-mono);color:var(--ink-3)}
+</style>
+<script>
+const _renderBinderShelf = renderBinder;
+renderBinder = function () {
+  _renderBinderShelf.apply(this, arguments);
+  const el = $("#binder"); if (!el || (S.q || "").trim()) return;
+  const n = (S.p && S.p.ideas || []).filter(d => d.shelf).length; if (!n) return;
+  const b = document.createElement("button"); b.className = "bshelf"; b.title = tl("Kapitoly a scény odložené mimo knihy");
+  b.innerHTML = `${I.folder}<span>${esc(tl("Odložené"))}</span><b>${n}</b>`;
+  b.onclick = () => { flushEditor(); S.nf.view = "shelf"; S.idf.sel = null; setMode("notes"); };
+  el.appendChild(b);
+};
+</script>

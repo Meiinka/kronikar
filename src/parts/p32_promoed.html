@@ -1,0 +1,335 @@
+<style>
+/* ---- 1.42: Promo editor – layers you can move, restyle and rewrite ---- */
+.ped{display:flex;flex-direction:column;gap:10px}
+.ped .sec{border:1px solid var(--line-2);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+.ped .sec>.lbl{margin:0}
+.ped .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ped .row>label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-2)}
+.ped input[type=range]{flex:1;min-width:90px}
+.ped input[type=color]{width:34px;height:28px;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--paper)}
+.pls{display:flex;flex-direction:column;gap:3px;max-height:220px;overflow:auto}
+.pl1{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:7px;padding:3px 6px;background:var(--paper);cursor:pointer;font-size:12.5px}
+.pl1.on{border-color:var(--accent);background:var(--accent-soft)}
+.pl1.off .t{opacity:.45;text-decoration:line-through}
+.pl1 .k{font:600 10px var(--f-mono);color:var(--ink-3);width:34px;flex:none;text-transform:uppercase}
+.pl1 .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl1 button{border:0;background:none;color:var(--ink-3);padding:0 3px;cursor:pointer;font-size:13px}
+.pl1 button:hover{color:var(--ink)}
+.pprev canvas{touch-action:pan-y;cursor:default}
+.pprev canvas.selon{touch-action:none}
+.pprev canvas.grab{cursor:move}
+.ptok{font-size:11px;color:var(--ink-3);line-height:1.5}
+.ptok code{font-size:10.5px;cursor:pointer}
+.pbgs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pbg{position:relative;width:54px;height:54px;border-radius:7px;overflow:hidden;border:1px solid var(--line);padding:0;cursor:pointer;background:var(--panel)}
+.pbg>img,.pbg>i{display:block;width:100%;height:100%;object-fit:cover}
+.pbg.def{outline:2px solid var(--accent);outline-offset:1px}
+.pbg .x,.pbg .st{position:absolute;top:1px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:18px;padding:0;cursor:pointer;display:none}
+.pbg .x{right:1px}.pbg .st{left:1px}.pbg:hover .x,.pbg:hover .st,.pbg:focus-within .x,.pbg:focus-within .st,.pbg.def .st{display:block}
+@media (hover:none){.pbg .x,.pbg .st{display:block}}
+.pbtns .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+</style>
+<script>
+/* ================= Promo editor =================
+   card.designs[type] = { bg: {c1, c2, img, dim, shade, vig, frame, stars}, layers: [...] }
+   layer: { id, t: "text"|"img"|"line"|"orn"|"bar"|"bars", x, y (0–1, x is the anchor given by align), w (0–1), h, hidden, op,
+            text, font ("body"|"head"|family), size (px at 1080 wide), bold, italic, col ("ink"|"sub"|"acc"|#hex), align, lh, ls, up, fitH (0–1), role } */
+const PED = { sel: null, imgs: {} };
+const PFAM = [["body", "Písmo štýlu – text"], ["head", "Písmo štýlu – nadpis"], ["KLiterata", "Literata"], ["KGaramond", "EB Garamond"], ["KCormorant", "Cormorant"], ["KCinzel", "Cinzel"], ["KRaleway", "Raleway"]];
+const PTOK = [["{dnes}", "dnes napísané"], ["{mesiac}", "slová za mesiac"], ["{spolu}", "slová v knihe"], ["{ciel%}", "% z cieľa knihy"], ["{dnes%}", "% denného cieľa"], ["{dni}", "dni písania v mesiaci"], ["{seria}", "séria dní"], ["{nazovMesiaca}", "mesiac a rok"], ["{datum}", "dnešný dátum"], ["{kniha}", "názov knihy"], ["{ucet}", "tvoj účet"]];
+function pTokens(s) {
+  const st = promoStats(), d = new Date();
+  const map = { dnes: nf(st.todayW), mesiac: nf(st.month), spolu: nf(st.tw), "ciel%": st.total ? String(Math.min(100, Math.round(st.tw / st.total * 100))) : "0", "dnes%": st.daily ? String(Math.min(100, Math.round(st.todayW / st.daily * 100))) : "0",
+    dni: String(st.mdays), seria: String(st.streak), nazovMesiaca: st.monthName, datum: d.toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { day: "numeric", month: "long", year: "numeric" }), kniha: S.p.title || "", ucet: (promo().handle || "").trim(),
+    slov: plural(st.todayW, tl("slovo"), tl("slová"), tl("slov")) };
+  return String(s || "").replace(/\{([^{}]+)\}/g, (m, k) => k in map ? map[k] : m).split("\n").map(r => r.replace(/^\s*·\s*|\s*·\s*$/g, "")).join("\n");
+}
+async function pImgCached(id) { if (!id) return null; if (PED.imgs[id]) return PED.imgs[id]; const im = await pLoadImg(id); if (im) PED.imgs[id] = im; return im; }
+const pid = () => uid("ly");
+const pHex = v => { if (/^#[0-9a-f]{6}$/i.test(v)) return v; const m = String(v).match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/); return m ? "#" + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, "0")).join("") : "#ffffff"; };
+/* ---------- templates as layers (positions measured once, then free to move) ---------- */
+async function buildDesign(c) {
+  await promoFonts();
+  const [W, H] = PFMT[c.fmt] || PFMT.pt, P = pOf(c), st = PSTY[c.style] || PSTY.pergamen, k = W / 1080, x = document.createElement("canvas").getContext("2d");
+  const L = [], T = (o) => L.push(Object.assign({ id: pid(), t: "text", x: .5, w: .8, align: "center", col: "ink", font: "body", size: 40, lh: 1.3, ls: 0 }, o));
+  const fnt = (o) => `${o.italic ? "italic " : ""}${o.bold ? 700 : o.font === "head" ? 600 : 400} ${o.size * k}px ${o.font === "head" ? st.head : o.font === "body" ? st.body : o.font}, serif`;
+  const hOf = (o) => { x.font = fnt(o); return pWrap(x, (o.up ? pTokens(o.text).toUpperCase() : pTokens(o.text)), o.w * W).length * o.size * k * o.lh; };
+  const foot = { text: "{kniha}   ·   {ucet}", font: "head", size: 28, col: "sub", up: true, ls: 3, y: (H - (st.orn ? 92 : 70) - 26) / H, role: "foot" };
+  const bg = { vig: !!st.vig, frame: !!st.orn, stars: !!st.stars, dim: 0, shade: "full" };
+  if (c.type === "quote") {
+    const top = (c.fmt === "sq" ? .1 : .16) * H;
+    T({ text: "“", font: "KCormorant", bold: true, size: 216, col: "acc", y: (top - 40 * k) / H, lh: 1 });
+    const q = { text: P.text || tl("Sem vlož úryvok z knihy."), italic: true, size: 81, lh: 1.38, role: "main", fitH: c.fmt === "st" ? .52 : c.fmt === "sq" ? .42 : .5 };
+    x.font = fnt(q); const fit = pFit(x, pTokens(q.text), s => `italic 400 ${s}px ${st.body}, serif`, .8 * W, q.fitH * H, Math.round(W * .075), Math.round(W * .03), 1.38); q.size = Math.round(fit.s / k);
+    const qh = fit.L.length * fit.s * 1.38, y0 = top + W * .1 + Math.max(0, (q.fitH * H - qh) / 2); T(Object.assign(q, { y: y0 / H }));
+    const y1 = y0 + qh; L.push({ id: pid(), t: st.orn || st.vig ? "orn" : "line", x: .5, y: (y1 + 46) / H, w: st.orn || st.vig ? .3 : .074, h: 3, col: "acc" });
+    if (P.attr) T({ role: "attr", text: "— " + P.attr, font: "head", size: 35, col: "sub", y: (y1 + 70) / H });
+    if (c.img) Object.assign(bg, { img: c.img, dim: .55, shade: "full" });
+  } else if (c.type === "today") {
+    const B0 = .3 * H, Y = (base, size) => (base - size * k) / H;
+    T({ text: "{datum}", size: 32, col: "sub", y: Y(.18 * H, 32) });
+    T({ text: P.label || tl("Dnes som napísala"), font: "head", size: 41, col: "sub", up: true, ls: 4, y: Y(B0, 41) });
+    T({ text: P.num || "{dnes}", bold: true, size: 238, col: "acc", y: Y(B0 + W * .25, 238) + .012, lh: 1, role: "main" });
+    T({ text: "{slov}", italic: true, size: 59, col: "ink", y: Y(B0 + W * .33, 59) + .01 });
+    L.push({ id: pid(), t: "bar", x: .5, y: (B0 + W * .42) / H, w: .56, h: 14, col: "acc", val: "{dnes%}" });
+    T({ text: tl("{x} % denného cieľa", "{dnes%}"), size: 32, col: "sub", y: Y(B0 + W * .42 + 64, 32) });
+    if (P.text) T({ text: P.text, italic: true, size: 48, y: (B0 + W * .6) / H });
+  } else if (c.type === "month") {
+    const B0 = .17 * H, Y = (base, size) => (base - size * k) / H;
+    T({ text: P.label || "{nazovMesiaca}", font: "head", size: 43, col: "sub", up: true, ls: 4, y: Y(B0, 43) });
+    T({ text: P.num || "{mesiac}", bold: true, size: 173, col: "acc", y: Y(B0 + W * .19, 173) + .01, lh: 1, role: "main" });
+    T({ text: tl("slov za mesiac"), italic: true, size: 52, y: Y(B0 + W * .275, 52) + .008 });
+    const chY = (B0 + W * .33) / H, chH = c.fmt === "sq" ? .22 : .28;
+    L.push({ id: pid(), t: "bars", x: .5, y: chY, w: .8, h: chH, col: "acc" });
+    T({ text: tl("dni písania: {x}", "{dni}") + "   ·   " + tl("séria {x} dní", "{seria}"), size: 35, col: "sub", y: chY + chH + 35 / H });
+  } else if (c.type === "mile") {
+    if (st.orn || st.vig) L.push({ id: pid(), t: "orn", x: .5, y: .3, w: .36, h: 3, col: "acc" });
+    const n = { text: P.num || "{spolu}", bold: true, size: 216, col: "acc", y: .33, lh: 1.1, role: "main" }; T(n);
+    const y2 = .33 + hOf(n) / H + .01; T({ text: P.label || tl("slov v knihe"), italic: true, size: 65, y: y2 });
+    T({ text: tl("{x} % z cieľa knihy", "{ciel%}"), size: 35, col: "sub", y: y2 + .07 });
+    if (P.text) T({ text: P.text, size: 45, y: y2 + .13 });
+  } else {
+    Object.assign(bg, { img: c.img || null, dim: .78, shade: "bottom", vig: false, frame: false, stars: false });
+    const y0 = c.fmt === "st" ? .64 : .6;
+    if (P.label) T({ role: "label", text: P.label, font: "head", size: 32, col: "acc", up: true, ls: 4, y: y0 - .03 });
+    const t = { text: P.title || tl("Názov"), font: "head", size: 92, lh: 1.12, y: y0, role: "main", col: "#FFFDF8" }; T(t);
+    if (P.text) T({ role: "sub", text: P.text, italic: true, size: 45, lh: 1.35, col: "rgba(255,253,248,.85)", y: y0 + hOf(t) / H + .02 });
+    L.filter(l => l.col === "acc").forEach(l => l.col = "#F2D49B");
+    foot.col = "rgba(255,253,248,.82)";
+  }
+  if (c.img && c.type === "quote") L.forEach(l => { if (l.col === "ink") l.col = "#FFFDF8"; else if (l.col === "sub") l.col = "rgba(255,253,248,.82)"; else if (l.col === "acc") l.col = "#F2D49B"; });
+  if (footOff()) foot.hidden = true;
+  T(foot);
+  const D = { bg, layers: L, fmt: c.fmt, style: c.style }, pr = promo(), def = (pr.bgs || []).find(x => x.id === pr.bgDef);
+  if (def && c.type !== "illu" && !(c.type === "quote" && c.img)) applyBg(c, D, def);
+  return D;
+}
+function designOf(c) { c.designs = c.designs || {}; return c.designs[c.type] || null; }
+/* the text people read on the picture – for the caption */
+function designText(c) { const D = designOf(c); if (!D) return null; const L = D.layers.filter(l => l.t === "text" && !l.hidden && l.role !== "foot"); const m = L.find(l => l.role === "main"); return { main: m ? pTokens(m.text) : "", all: L.map(l => pTokens(l.text).trim()).filter(t => t && t !== "“").join("\n") }; }
+/* ---------- my backgrounds: uploaded or saved once, offered for every picture ---------- */
+const BG_KEYS = ["img", "c1", "c2", "dim", "shade", "vig", "frame", "stars"];
+function applyBg(c, D, e) {
+  const b = D.bg = D.bg || {}, hadImg = !!b.img; BG_KEYS.forEach(k => { delete b[k]; if (e[k] !== undefined && e[k] !== null && e[k] !== "") b[k] = e[k]; });
+  if (e.style && PSTY[e.style]) c.style = e.style; if (e.accent !== undefined) c.accent = e.accent || "";
+  /* a darkened picture needs light text */
+  if (b.img && !hadImg && (b.dim || 0) >= .3) D.layers.forEach(l => { if (l.col === "ink") l.col = "#FFFDF8"; else if (l.col === "sub") l.col = "rgba(255,253,248,.82)"; });
+}
+const footOff = () => !!promo().noFoot;
+/* ---------- drawing a design ---------- */
+const pColor = (v, st, acc) => v === "ink" ? st.ink : v === "sub" ? st.sub : v === "acc" ? acc : v || st.ink;
+const pFamily = (v, st) => v === "head" ? st.head : v === "body" || !v ? st.body : v;
+const PBUILD = new WeakMap();
+async function renderDesign(c, opt = {}) {
+  await promoFonts();
+  let D = opt.D || designOf(c);
+  /* one build per card and type, even when the preview and a thumbnail ask at the same time */
+  if (!D) { const key = c.designs, ty = c.type; let m = PBUILD.get(key); if (!m) PBUILD.set(key, m = {}); if (!m[ty]) m[ty] = buildDesign(c).then(d => { if (!key[ty]) key[ty] = d; delete m[ty]; return key[ty]; }); D = await m[ty]; }
+  const [W, H] = PFMT[c.fmt] || PFMT.pt, st = PSTY[c.style] || PSTY.pergamen, acc = c.accent || st.acc, layer = opt.layer || c.layer || "all", k = W / 1080, b = D.bg || {};
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const x = cv.getContext("2d");
+  if (layer !== "text") {
+    const gr = x.createLinearGradient(0, 0, W * .3, H); gr.addColorStop(0, b.c1 || st.bg[0]); gr.addColorStop(1, b.c2 || st.bg[1]); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    if (b.stars && !b.img) { let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; x.fillStyle = "rgba(255,245,220,.55)"; for (let i = 0; i < 90; i++) { x.beginPath(); x.arc(rnd() * W, rnd() * H * .7, rnd() * 1.8 + .3, 0, 7); x.fill(); } }
+    const im = b.img ? await pImgCached(b.img) : null;
+    if (im) { pCover(x, im, 0, 0, W, H); if (b.dim) { if (b.shade === "bottom") { const sh = x.createLinearGradient(0, H * .38, 0, H); sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, `rgba(0,0,0,${b.dim})`); x.fillStyle = sh; } else x.fillStyle = `rgba(10,10,14,${b.dim})`; x.fillRect(0, 0, W, H); } }
+    if (b.vig) { const v = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(80,50,20,.28)"); x.fillStyle = v; x.fillRect(0, 0, W, H); }
+    if (b.frame) { x.save(); x.strokeStyle = acc; x.globalAlpha = .55; x.lineWidth = 3; x.strokeRect(36, 36, W - 72, H - 72); x.lineWidth = 1.2; x.strokeRect(50, 50, W - 100, H - 100); x.restore(); }
+  }
+  const boxes = {};
+  for (const l of D.layers) {
+    if (l.hidden) continue;
+    const isImg = l.t === "img"; if (layer === "bg" && !isImg) continue; if (layer === "text" && isImg) continue;
+    x.save(); x.globalAlpha = l.op ?? 1; const col = pColor(l.col, st, acc), X = l.x * W, Y = l.y * H, w = (l.w || .5) * W;
+    if (l.t === "text") {
+      let txt = pTokens(l.text); if (l.up) txt = txt.toUpperCase();
+      let size = l.size * k; const fam = pFamily(l.font, st), font = s => `${l.italic ? "italic " : ""}${l.bold ? 700 : 400} ${s}px ${fam}, serif`;
+      try { x.letterSpacing = (l.ls || 0) * k + "px"; } catch { }
+      x.font = font(size); let lines = pWrap(x, txt, w);
+      if (l.fitH) { while (size > 12 && lines.length * size * (l.lh || 1.3) > l.fitH * H) { size -= 2; x.font = font(size); lines = pWrap(x, txt, w); } }
+      x.fillStyle = col; x.textAlign = l.align || "center"; x.textBaseline = "alphabetic";
+      const lh = size * (l.lh || 1.3); lines.forEach((s, i) => x.fillText(s, X, Y + size + i * lh));
+      const mw = Math.max(...lines.map(s => x.measureText(s).width), 10), x0 = l.align === "left" ? X : l.align === "right" ? X - mw : X - mw / 2;
+      boxes[l.id] = [x0, Y, x0 + mw, Y + lines.length * lh + size * .25];
+    } else if (isImg) {
+      const im = await pImgCached(l.img); const h = (l.h || .3) * H, x0 = X - w / 2;
+      if (im) { x.beginPath(); const r = (l.r || 0) * k; if (x.roundRect) x.roundRect(x0, Y, w, h, r); else x.rect(x0, Y, w, h); x.clip(); pCover(x, im, x0, Y, w, h); }
+      boxes[l.id] = [x0, Y, x0 + w, Y + h];
+    } else if (l.t === "orn") { pOrn(x, X, Y, w, col); boxes[l.id] = [X - w / 2, Y - 12, X + w / 2, Y + 12]; }
+    else if (l.t === "line") { const th = (l.h || 3) * k; x.fillStyle = col; x.fillRect(X - w / 2, Y - th / 2, w, th); boxes[l.id] = [X - w / 2, Y - 10, X + w / 2, Y + 10]; }
+    else if (l.t === "bar") { const th = (l.h || 14) * k, v = Math.max(0, Math.min(1, (+pTokens(l.val || "{dnes%}") || 0) / 100)); x.fillStyle = col; x.globalAlpha = (l.op ?? 1) * .25; x.fillRect(X - w / 2, Y, w, th); x.globalAlpha = l.op ?? 1; x.fillRect(X - w / 2, Y, w * v, th); boxes[l.id] = [X - w / 2, Y - 8, X + w / 2, Y + th + 8]; }
+    else if (l.t === "bars") { const S2 = promoStats(), h = (l.h || .25) * H, mx = Math.max(1, ...S2.days), bw = w / S2.days.length, x0 = X - w / 2;
+      S2.days.forEach((v, i) => { const hh = v ? Math.max(6, v / mx * h) : 4; x.fillStyle = col; x.globalAlpha = (l.op ?? 1) * (v ? 1 : .25); x.fillRect(x0 + i * bw + bw * .18, Y + h - hh, bw * .64, hh); }); boxes[l.id] = [x0, Y, x0 + w, Y + h]; }
+    x.restore();
+  }
+  cv._boxes = boxes; return cv;
+}
+/* the old one-shot renderer now draws the design */
+renderPromo = (c) => renderDesign(c, { layer: c.layer });
+/* ---------- the editor panel ---------- */
+function mountPromoEditor(box, c, changed, again) {
+  const D = designOf(c); if (!D) { box.innerHTML = ""; return; }
+  const st = PSTY[c.style] || PSTY.pergamen, b = D.bg = D.bg || {}, L = D.layers, sel = L.find(l => l.id === PED.sel);
+  const kind = l => ({ text: tl("text"), img: tl("obr."), line: tl("linka"), orn: tl("orn."), bar: tl("pásik"), bars: tl("graf") }[l.t] || l.t);
+  const label = l => l.t === "text" ? pTokens(l.text).replace(/\s+/g, " ").slice(0, 40) || "…" : l.t === "img" ? tl("Obrázok") : l.t === "bars" ? tl("Slová po dňoch") : l.t === "bar" ? tl("Ukazovateľ cieľa") : l.t === "orn" ? tl("Ornament") : tl("Linka");
+  const colSel = (v, k) => `<select class="inp" data-ec="${k}" style="width:auto">${[["ink", "Text"], ["sub", "Jemná"], ["acc", "Akcent"]].map(([a, n]) => `<option value="${a}"${v === a ? " selected" : ""}>${esc(tl(n))}</option>`).join("")}<option value="#"${/^#|rgba?/.test(v || "") ? " selected" : ""}>${esc(tl("Vlastná"))}</option></select>${/^#|rgba?/.test(v || "") ? `<input type="color" data-ecc="${k}" value="${esc(pHex(v))}">` : ""}`;
+  const rng = (k, v, min, max, step, lab) => `<label>${esc(tl(lab))}<input type="range" data-er="${k}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
+  box.innerHTML = `<div class="ped">
+    <div class="sec"><span class="lbl">${esc(tl("Pozadie"))}</span>
+      <div class="pstyles">${Object.entries(PSTY).map(([k, s]) => `<button class="pst${c.style === k ? " on" : ""}" data-ps="${k}"><i style="background:linear-gradient(135deg,${s.bg[0]},${s.bg[1]});border-bottom:3px solid ${s.acc}"></i><span>${esc(tl(s.n))}</span></button>`).join("")}</div>
+      <div class="row"><label>${esc(tl("Farby"))} <input type="color" id="eB1" value="${esc(b.c1 || st.bg[0])}"><input type="color" id="eB2" value="${esc(b.c2 || st.bg[1])}"></label><label>${esc(tl("Akcent"))} <input type="color" id="pAcc" value="${esc(c.accent || st.acc)}"></label>${b.c1 || b.c2 || c.accent ? `<button class="lnk hint" id="eBReset">${esc(tl("farby štýlu"))}</button>` : ""}</div>
+      ${c.type === "illu" && !b.img ? `<p class="hint" style="margin:0;color:var(--accent)">${esc(tl("Vyber ilustráciu: Obrázok na pozadie (alebo klikni na ilustráciu kapitoly vľavo)."))}</p>` : ""}
+      <span class="hint">${esc(tl("Moje pozadia"))}</span>
+      <div class="pbgs">${(promo().bgs || []).map(e => `<div class="pbg${promo().bgDef === e.id ? " def" : ""}" data-bg="${e.id}" role="button" tabindex="0" title="${esc(tl("Použiť toto pozadie"))}">${e.img ? `<img data-img="${e.img}" alt="">` : `<i style="background:linear-gradient(135deg,${esc(e.c1 || PSTY[e.style || "pergamen"].bg[0])},${esc(e.c2 || PSTY[e.style || "pergamen"].bg[1])})"></i>`}<button class="st" data-bgdef title="${esc(tl(promo().bgDef === e.id ? "Zrušiť ako predvolené" : "Predvolené pre nové obrázky"))}">★</button><button class="x" data-bgdel title="${esc(tl("Odstrániť z mojich pozadí"))}">×</button></div>`).join("")}
+        <button class="picadd" id="eBgUp" style="width:54px;height:54px" title="${esc(tl("Nahrať obrázok ako pozadie – ostane medzi mojimi pozadiami"))}">${I.img}<span>${esc(tl("Nahrať"))}</span></button>
+        <button class="btn sm ghost" id="eBgSave" title="${esc(tl("Uložiť farby, obrázok a efekty tohto pozadia medzi moje pozadia"))}">${I.plus}${esc(tl("Uložiť toto pozadie"))}</button></div>
+      <div class="row"><div class="pimgpick">${b.img ? `<img data-img="${b.img}" alt="">` : ""}<button class="btn sm" id="eBImg">${esc(tl(b.img ? "Zmeniť obrázok" : "Obrázok na pozadie"))}</button>${b.img ? `<button class="btn sm ghost" id="eBImgNo">${esc(tl("Bez obrázka"))}</button>` : ""}</div></div>
+      ${b.img ? `<div class="row">${rng("dim", b.dim || 0, 0, .9, .05, "Stmavenie")}<label><input type="checkbox" id="eShade"${b.shade === "bottom" ? " checked" : ""}> ${esc(tl("len dole"))}</label></div>` : ""}
+      <div class="row"><label><input type="checkbox" id="eVig"${b.vig ? " checked" : ""}> ${esc(tl("vinetácia"))}</label><label><input type="checkbox" id="eFrame"${b.frame ? " checked" : ""}> ${esc(tl("rámik"))}</label><label><input type="checkbox" id="eStars"${b.stars ? " checked" : ""}> ${esc(tl("hviezdy"))}</label></div></div>
+    <div class="sec"><span class="lbl">${esc(tl("Vrstvy"))} <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">${esc(tl("– ťahaj ich priamo na obrázku"))}</span></span>
+      <div class="pls">${L.map((l, i) => `<div class="pl1${l.id === PED.sel ? " on" : ""}${l.hidden ? " off" : ""}" data-ls="${l.id}"><span class="k">${esc(kind(l))}</span><span class="t no-tr">${esc(label(l))}</span><button data-lup title="${esc(tl("Vyššie"))}">↑</button><button data-ldn title="${esc(tl("Nižšie"))}">↓</button><button data-lhide title="${esc(tl("Skryť / zobraziť"))}">${l.hidden ? "◌" : "●"}</button><button data-ldup title="${esc(tl("Duplikovať"))}">⧉</button><button data-ldel title="${esc(tl("Zmazať"))}">×</button></div>`).join("")}</div>
+      <div class="row pbtns"><button class="btn sm" id="eAddT">${I.plus}${esc(tl("Text"))}</button><button class="btn sm" id="eAddI">${I.plus}${esc(tl("Obrázok"))}</button><button class="btn sm" id="eAddL">${I.plus}${esc(tl("Linka"))}</button><button class="btn sm" id="eAddO">${I.plus}${esc(tl("Ornament"))}</button><span class="spacer" style="flex:1"></span><button class="btn sm ghost" id="eReset" title="${esc(tl("Zahodiť úpravy a začať znova zo šablóny"))}">${esc(tl("Obnoviť šablónu"))}</button></div></div>
+    ${sel ? `<div class="sec"><span class="lbl"><span>${esc(tl("Vybraná vrstva"))}</span> · <span>${esc(kind(sel))}</span></span>
+      ${sel.t === "text" ? `<textarea class="inp no-tr" id="eTxt" rows="3">${esc(sel.text || "")}</textarea>
+        <div class="ptok">${esc(tl("Čísla z Kronikára:"))} ${PTOK.map(([t, n]) => `<code data-tok="${t}" title="${esc(tl(n))}">${t}</code>`).join(" ")}</div>
+        <div class="row"><select class="inp" id="eFont" style="width:auto">${PFAM.map(([v, n]) => `<option value="${v}"${(sel.font || "body") === v ? " selected" : ""}>${esc(tl(n))}</option>`).join("")}</select>
+          <span class="pbtns"><button class="btn sm${sel.bold ? " on" : ""}" id="eB"><b>B</b></button><button class="btn sm${sel.italic ? " on" : ""}" id="eI"><i>I</i></button><button class="btn sm${sel.up ? " on" : ""}" id="eU">AA</button></span>
+          <span class="pbtns">${["left", "center", "right"].map(a => `<button class="btn sm${(sel.align || "center") === a ? " on" : ""}" data-ea="${a}">${a === "left" ? "⟸" : a === "right" ? "⟹" : "≡"}</button>`).join("")}</span></div>
+        <div class="row">${rng("size", sel.size, 14, 300, 1, "Veľkosť")}</div>
+        <div class="row">${rng("w", sel.w, .15, 1, .01, "Šírka")}${rng("lh", sel.lh || 1.3, .8, 2.2, .05, "Riadkovanie")}</div>
+        <div class="row">${rng("ls", sel.ls || 0, 0, 20, .5, "Rozostup")}${rng("op", sel.op ?? 1, .1, 1, .05, "Krytie")}</div>
+        <div class="row"><label>${esc(tl("Farba"))} ${colSel(sel.col, "c")}</label></div>`
+      : sel.t === "img" ? `<div class="pimgpick"><img data-img="${sel.img}" alt=""><button class="btn sm" id="eImgCh">${esc(tl("Zmeniť obrázok"))}</button></div>
+        <div class="row">${rng("w", sel.w, .1, 1, .01, "Šírka")}${rng("h", sel.h, .05, 1, .01, "Výška")}</div><div class="row">${rng("r", sel.r || 0, 0, 200, 2, "Zaoblenie")}${rng("op", sel.op ?? 1, .1, 1, .05, "Krytie")}</div>`
+      : `<div class="row">${rng("w", sel.w, .03, 1, .01, "Šírka")}${sel.t !== "orn" && sel.t !== "bars" ? rng("h", sel.h, 1, 40, 1, "Hrúbka") : sel.t === "bars" ? rng("h", sel.h, .05, .6, .01, "Výška") : ""}</div><div class="row"><label>${esc(tl("Farba"))} ${colSel(sel.col, "c")}</label>${rng("op", sel.op ?? 1, .1, 1, .05, "Krytie")}</div>`}
+      <div class="row"><span class="hint">${esc(tl("Zarovnať na obrázku"))}</span><span class="pbtns">${[["l", "⇤", "K ľavému okraju"], ["c", "↔", "Na stred vodorovne"], ["r", "⇥", "K pravému okraju"], ["t", "⤒", "K hornému okraju"], ["m", "↕", "Na stred zvisle"], ["b", "⤓", "K dolnému okraju"]].map(([k, ic, n]) => `<button class="btn sm" data-eal="${k}" title="${esc(tl(n))}" aria-label="${esc(tl(n))}">${ic}</button>`).join("")}</span></div>
+      <div class="row"><label><input type="checkbox" id="eSnap"${pSnapOn() ? " checked" : ""}> ${esc(tl("Prichytávať k vodiacim líniám"))}</label><span class="hint">${esc(tl("Pri ťahaní: stred, okraje, tretiny a ostatné vrstvy. Alt = bez prichytenia. Šípky posúvajú, Delete maže."))}</span></div></div>`
+    : `<p class="hint" style="margin:0">${esc(tl("Klikni na text alebo prvok na obrázku (alebo v zozname vrstiev) a uprav ho. Ťahaním ho posunieš, rohom vpravo dole zmeníš veľkosť."))}</p>`}
+  </div>`;
+  hydrateImgs(box);
+  const ch = () => { D.edited = true; changed(); }, re = () => { D.edited = true; changed(); again(); };
+  $$("[data-ps]", box).forEach(bt => bt.onclick = () => { c.style = bt.dataset.ps; c.accent = ""; delete b.c1; delete b.c2; const s2 = PSTY[c.style]; b.vig = !!s2.vig && !b.img; b.frame = !!s2.orn && !b.img; b.stars = !!s2.stars && !b.img; re(); });
+  $("#eB1", box).oninput = ev => { b.c1 = ev.target.value; ch(); }; $("#eB2", box).oninput = ev => { b.c2 = ev.target.value; ch(); };
+  $("#pAcc", box).oninput = ev => { c.accent = ev.target.value; ch(); };
+  $("#eBReset", box)?.addEventListener("click", () => { delete b.c1; delete b.c2; c.accent = ""; re(); });
+  $("#eBImg", box).onclick = () => pickPromoImage(id => { const first = !b.img; b.img = id; if (!b.dim) b.dim = .5; b.vig = false; b.frame = false; b.stars = false; if (first) L.forEach(l => { if (l.col === "ink" || (!l.col && l.t === "text")) l.col = "#FFFDF8"; else if (l.col === "sub") l.col = "rgba(255,253,248,.82)"; }); re(); });
+  $("#eBImgNo", box)?.addEventListener("click", () => { delete b.img; re(); });
+  /* my backgrounds */
+  const pr = promo();
+  $$("[data-bg]", box).forEach(t => {
+    const e = (pr.bgs || []).find(x => x.id === t.dataset.bg); if (!e) return;
+    const use = () => { applyBg(c, D, e); re(); };
+    t.onclick = ev => { if (ev.target.closest("button")) return; use(); }; t.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); use(); } };
+    $("[data-bgdef]", t).onclick = () => { pr.bgDef = pr.bgDef === e.id ? "" : e.id; if (!pr.bgDef) delete pr.bgDef; saveProject(); again(); toast(pr.bgDef ? tl("Nové obrázky začnú s týmto pozadím.") : tl("Predvolené pozadie zrušené.")); };
+    $("[data-bgdel]", t).onclick = () => { pr.bgs = pr.bgs.filter(x => x !== e); if (pr.bgDef === e.id) delete pr.bgDef; if (!pr.bgs.length) delete pr.bgs; saveProject(); again(); };
+  });
+  $("#eBgUp", box).onclick = async () => { const got = await addPictures(await pickFiles(false)); if (!got.length) return; const e = { id: uid("bg"), img: got[0].id, dim: 0, shade: "full", vig: false, frame: false, stars: false }; (pr.bgs = pr.bgs || []).push(e); applyBg(c, D, e); re(); toast(tl("Pozadie uložené medzi tvoje pozadia.")); };
+  $("#eBgSave", box).onclick = () => { const e = { id: uid("bg"), style: c.style, accent: c.accent || "" }; BG_KEYS.forEach(k => { if (b[k] !== undefined) e[k] = b[k]; }); (pr.bgs = pr.bgs || []).push(e); saveProject(); again(); toast(tl("Pozadie uložené medzi tvoje pozadia.")); };
+  $("#eShade", box)?.addEventListener("change", ev => { b.shade = ev.target.checked ? "bottom" : "full"; ch(); });
+  $("#eVig", box).onchange = ev => { b.vig = ev.target.checked; ch(); }; $("#eFrame", box).onchange = ev => { b.frame = ev.target.checked; ch(); }; $("#eStars", box).onchange = ev => { b.stars = ev.target.checked; ch(); };
+  $$("[data-er]", box).forEach(r => r.oninput = () => { const k = r.dataset.er, v = +r.value; if (k === "dim") b.dim = v; else if (sel) sel[k] = v; if (sel && k === "size") delete sel.fitH; ch(); });
+  /* layers */
+  $$("[data-ls]", box).forEach(row => {
+    const i = L.findIndex(l => l.id === row.dataset.ls), l = L[i];
+    row.onclick = ev => { if (ev.target.closest("button")) return; PED.sel = l.id === PED.sel ? null : l.id; again(); };
+    $("[data-lup]", row).onclick = () => { if (i < L.length - 1) { L.splice(i + 1, 0, L.splice(i, 1)[0]); re(); } };
+    $("[data-ldn]", row).onclick = () => { if (i > 0) { L.splice(i - 1, 0, L.splice(i, 1)[0]); re(); } };
+    $("[data-lhide]", row).onclick = () => { l.hidden = !l.hidden; re(); };
+    $("[data-ldup]", row).onclick = () => { const cp = Object.assign(clone(l), { id: pid(), y: Math.min(.95, l.y + .03) }); L.splice(i + 1, 0, cp); PED.sel = cp.id; re(); };
+    $("[data-ldel]", row).onclick = () => { L.splice(i, 1); if (PED.sel === l.id) PED.sel = null; re(); };
+  });
+  const add = l => { L.push(Object.assign({ id: pid() }, l)); PED.sel = L[L.length - 1].id; re(); };
+  $("#eAddT", box).onclick = () => add({ t: "text", text: tl("Nový text"), x: .5, y: .45, w: .7, size: 56, font: "body", col: "ink", align: "center", lh: 1.3, ls: 0 });
+  $("#eAddI", box).onclick = () => pickPromoImage(id => add({ t: "img", img: id, x: .5, y: .3, w: .5, h: .3, r: 16 }));
+  $("#eAddL", box).onclick = () => add({ t: "line", x: .5, y: .5, w: .3, h: 3, col: "acc" });
+  $("#eAddO", box).onclick = () => add({ t: "orn", x: .5, y: .5, w: .36, h: 3, col: "acc" });
+  $("#eReset", box).onclick = async () => { c.designs[c.type] = await buildDesign(c); PED.sel = null; re(); };
+  if (!sel) return;
+  $("#eTxt", box)?.addEventListener("input", ev => { sel.text = ev.target.value; ch(); });
+  $$("[data-tok]", box).forEach(t => t.onclick = () => { const ta = $("#eTxt", box), p0 = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, p0) + t.dataset.tok + ta.value.slice(ta.selectionEnd ?? p0); sel.text = ta.value; ta.focus(); ch(); });
+  $("#eFont", box)?.addEventListener("change", ev => { sel.font = ev.target.value; ch(); });
+  $("#eB", box)?.addEventListener("click", () => { sel.bold = !sel.bold; re(); }); $("#eI", box)?.addEventListener("click", () => { sel.italic = !sel.italic; re(); }); $("#eU", box)?.addEventListener("click", () => { sel.up = !sel.up; re(); });
+  $$("[data-ea]", box).forEach(a => a.onclick = () => { const old = sel.align || "center", w = sel.w; const left = old === "center" ? sel.x - w / 2 : old === "right" ? sel.x - w : sel.x; sel.align = a.dataset.ea; sel.x = sel.align === "center" ? left + w / 2 : sel.align === "right" ? left + w : left; re(); });
+  $$("[data-ec]", box).forEach(s => s.onchange = () => { sel.col = s.value === "#" ? "#ffffff" : s.value; re(); });
+  $$("[data-ecc]", box).forEach(s => s.oninput = () => { sel.col = s.value; ch(); });
+  $("#eImgCh", box)?.addEventListener("click", () => pickPromoImage(id => { sel.img = id; re(); }));
+  $$("[data-eal]", box).forEach(bt => bt.onclick = () => { const cv = document.getElementById("pCv"); if (cv) pAlignTo(cv, sel, bt.dataset.eal); re(); });
+  $("#eSnap", box).onchange = ev => { try { localStorage.setItem("kronikar:promoSnap", ev.target.checked ? "1" : "0"); } catch { } };
+}
+/* ---------- moving layers on the preview ---------- */
+function bindPromoCanvas(cvEl, c, redraw, onSelect) {
+  let drag = null;
+  const pt = ev => { const r = cvEl.getBoundingClientRect(); return [(ev.clientX - r.left) * cvEl.width / r.width, (ev.clientY - r.top) * cvEl.height / r.height]; };
+  const hit = (X, Y) => { const D = designOf(c), bx = cvEl._boxes || {}; if (!D) return null; for (let i = D.layers.length - 1; i >= 0; i--) { const l = D.layers[i], b = bx[l.id]; if (!l.hidden && b && X >= b[0] - 10 && X <= b[2] + 10 && Y >= b[1] - 10 && Y <= b[3] + 10) return l; } return null; };
+  cvEl.tabIndex = 0;
+  cvEl.addEventListener("pointerdown", ev => {
+    const [X, Y] = pt(ev), D = designOf(c); if (!D) return;
+    const cur = D.layers.find(l => l.id === PED.sel), cb = cur && (cvEl._boxes || {})[cur.id];
+    const onHandle = cb && Math.hypot(X - cb[2], Y - cb[3]) < 40 * cvEl.width / 1080 * 1.4;
+    const l = onHandle ? cur : hit(X, Y);
+    if (!l) { if (PED.sel) { PED.sel = null; onSelect(); } return; }
+    if (PED.sel !== l.id) { PED.sel = l.id; onSelect(); }
+    drag = { l, X, Y, x0: l.x, y0: l.y, size0: l.size, w0: l.w, h0: l.h, resize: onHandle, b: cb, b0: ((cvEl._boxes || {})[l.id] || null) }; cvEl.setPointerCapture(ev.pointerId); cvEl.focus({ preventScroll: true }); ev.preventDefault();
+  });
+  cvEl.addEventListener("pointermove", ev => {
+    const [X, Y] = pt(ev);
+    if (!drag) { cvEl.classList.toggle("grab", !!hit(X, Y)); return; }
+    const W = cvEl.width, H = cvEl.height, l = drag.l;
+    if (drag.resize) {
+      const b = drag.b, f = Math.max(.2, Math.min(5, Math.hypot(X - b[0], Y - b[1]) / Math.max(20, Math.hypot(drag.X - b[0], drag.Y - b[1]))));
+      if (l.t === "text") { l.size = Math.max(10, Math.round(drag.size0 * f)); delete l.fitH; } else { l.w = Math.min(1.2, drag.w0 * f); if (l.t === "img") l.h = Math.min(1.2, (drag.h0 || .3) * f); }
+    } else {
+      let dx = X - drag.X, dy = Y - drag.Y; PED.guides = [];
+      /* snap the edges and the middle to guides: the centre, safe margins, thirds and the other layers (Alt = no snapping) */
+      if (drag.b0 && pSnapOn() && !ev.altKey) { const s = pSnap(cvEl, c, l, drag.b0, dx, dy); dx = s.dx; dy = s.dy; PED.guides = s.guides; }
+      l.x = drag.x0 + dx / W; l.y = drag.y0 + dy / H;
+    }
+    redraw(true);
+  });
+  const end = () => { if (!drag) return; PED.guides = []; const D = designOf(c); if (D && (drag.l.x !== drag.x0 || drag.l.y !== drag.y0 || drag.l.size !== drag.size0 || drag.l.w !== drag.w0)) D.edited = true; drag = null; redraw(false, true); };
+  cvEl.addEventListener("pointerup", end); cvEl.addEventListener("pointercancel", end);
+  cvEl.addEventListener("keydown", ev => {
+    const D = designOf(c), l = D && D.layers.find(x => x.id === PED.sel); if (!l) return;
+    const s = ev.shiftKey ? .02 : .003;
+    if (ev.key === "ArrowLeft") l.x -= s; else if (ev.key === "ArrowRight") l.x += s; else if (ev.key === "ArrowUp") l.y -= s; else if (ev.key === "ArrowDown") l.y += s;
+    else if (ev.key === "Delete" || ev.key === "Backspace") { D.layers = D.layers.filter(x => x !== l); PED.sel = null; onSelect(); }
+    else if (ev.key === "Escape") { PED.sel = null; onSelect(); return; } else return;
+    D.edited = true; ev.preventDefault(); redraw(false, true);
+  });
+}
+/* ---------- guides ---------- */
+const pSnapOn = () => { try { return localStorage.getItem("kronikar:promoSnap") !== "0"; } catch { return true; } };
+function pGuideLines(cvEl, c, skipId) {
+  const W = cvEl.width, H = cvEl.height, m = .08, vx = [[0, "e"], [W * m, "m"], [W / 3, "t"], [W / 2, "c"], [W * 2 / 3, "t"], [W * (1 - m), "m"], [W, "e"]], hy = [[0, "e"], [H * m, "m"], [H / 3, "t"], [H / 2, "c"], [H * 2 / 3, "t"], [H * (1 - m), "m"], [H, "e"]];
+  const D = designOf(c), bx = cvEl._boxes || {};
+  (D ? D.layers : []).forEach(o => { const b = bx[o.id]; if (o.hidden || o.id === skipId || !b) return; vx.push([b[0], "l"], [(b[0] + b[2]) / 2, "l"], [b[2], "l"]); hy.push([b[1], "l"], [(b[1] + b[3]) / 2, "l"], [b[3], "l"]); });
+  return { vx, hy };
+}
+function pSnap(cvEl, c, l, b0, dx, dy) {
+  const T = 14 * cvEl.width / 1080, G = pGuideLines(cvEl, c, l.id), guides = [];
+  /* the middle of the picture wins over anything else close enough */
+  const best = (pts, lines) => { let r = null; pts.forEach(p => lines.forEach(([v, k]) => { const d = v - p, sc = Math.abs(d) - (k === "c" ? T : 0); if (Math.abs(d) <= T && (!r || sc < r.sc)) r = { d, v, k, sc }; })); return r; };
+  const sx = best([b0[0] + dx, (b0[0] + b0[2]) / 2 + dx, b0[2] + dx], G.vx), sy = best([b0[1] + dy, (b0[1] + b0[3]) / 2 + dy, b0[3] + dy], G.hy);
+  if (sx) { dx += sx.d; guides.push({ v: sx.v, k: sx.k }); } if (sy) { dy += sy.d; guides.push({ h: sy.v, k: sy.k }); }
+  return { dx, dy, guides };
+}
+/* move the selected layer to a guide of the picture */
+function pAlignTo(cvEl, l, where) {
+  const b = (cvEl._boxes || {})[l.id]; if (!b) return; const W = cvEl.width, H = cvEl.height, m = .08;
+  const dx = where === "l" ? W * m - b[0] : where === "r" ? W * (1 - m) - b[2] : where === "c" ? W / 2 - (b[0] + b[2]) / 2 : 0;
+  const dy = where === "t" ? H * m - b[1] : where === "b" ? H * (1 - m) - b[3] : where === "m" ? H / 2 - (b[1] + b[3]) / 2 : 0;
+  l.x += dx / W; l.y += dy / H;
+}
+function drawGuides(cvEl) {
+  const g = PED.guides || []; if (!g.length) return; const x = cvEl.getContext("2d"), k = cvEl.width / 1080, W = cvEl.width, H = cvEl.height;
+  x.save(); x.lineWidth = 2 * k;
+  g.forEach(o => { x.strokeStyle = o.k === "l" ? "#FF3EA5" : "#2E8BFF"; x.setLineDash(o.k === "c" || o.k === "l" ? [] : [10 * k, 8 * k]); x.beginPath(); if (o.v !== undefined) { x.moveTo(o.v, 0); x.lineTo(o.v, H); } else { x.moveTo(0, o.h); x.lineTo(W, o.h); } x.stroke(); });
+  x.restore();
+}
+/* the selection frame is drawn on the preview only, never into the saved picture */
+function drawSelection(cvEl) {
+  cvEl.classList.toggle("selon", !!PED.sel); drawGuides(cvEl);
+  const b = PED.sel && (cvEl._boxes || {})[PED.sel]; if (!b) return; const x = cvEl.getContext("2d"), k = cvEl.width / 1080;
+  x.save(); x.strokeStyle = "#2E8BFF"; x.lineWidth = 3 * k; x.setLineDash([12 * k, 8 * k]); x.strokeRect(b[0] - 8 * k, b[1] - 8 * k, b[2] - b[0] + 16 * k, b[3] - b[1] + 16 * k);
+  x.setLineDash([]); x.fillStyle = "#2E8BFF"; x.beginPath(); x.arc(b[2] + 8 * k, b[3] + 8 * k, 14 * k, 0, 7); x.fill(); x.restore();
+}
+</script>

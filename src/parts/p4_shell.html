@@ -69,7 +69,7 @@ function renderHome(app) {
 }
 
 I.clock = '<svg viewBox="0 0 16 16"><path d="M1.5 8h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="4" cy="8" r="1.8" fill="currentColor"/><circle cx="9.5" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 4.5v-2M9.5 11.5v2M13 4.5v-2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-const MODES = [["write", "Rukopis", I.pen], ["world", "Svet", I.globe], ["graph", "Vzťahy", I.net], ["time", "Čas", I.clock], ["notes", "Poznámky", I.note], ["export", "Export", I.book], ["stats", "Projekt", I.gear]];
+const MODES = [["write", "Rukopis", I.pen], ["world", "Svet", I.globe], ["graph", "Vzťahy", I.net], ["time", "Čas", I.clock], ["notes", "Poznámky", I.note], ["export", "Export", I.book], ["promo", "Promo", I.promo], ["stats", "Projekt", I.gear]];
 function renderProject(app) {
   app.innerHTML = `
   <header class="topbar">
@@ -113,13 +113,14 @@ function renderMode() {
   else if (S.mode === "time") renderTimeline(main);
   else if (S.mode === "notes") renderNotes(main);
   else if (S.mode === "export") renderExport(main);
+  else if (S.mode === "promo") renderPromo2(main);
   else renderStats(main);
 }
 function updateGoals() {
   const box = $("#goalbox"); if (!box || !S.p) return;
-  const tw = totalWords(), g = S.p.goals || {}, d = S.p.dayStart ? Math.max(0, tw - S.p.dayStart.words) : 0;
+  const tw = totalWords(), g = S.p.goals || {}, ds = S.p.dayStart && S.p.dayStart.date === today() ? S.p.dayStart : null, d = ds ? (ds.add ?? Math.max(0, tw - ds.words)) : 0, net = ds ? tw - ds.words : 0;
   const bar = (v, max) => `<span class="bar"><i style="width:${max ? Math.min(100, v / max * 100) : 0}%"></i></span>`;
-  box.innerHTML = (g.daily ? `<div class="goal daily-only"><span>Dnes <b class="mono">${nf(d)}</b> / ${nf(g.daily)}</span>${bar(d, g.daily)}</div>` : "") +
+  box.innerHTML = (g.daily ? `<div class="goal daily-only" title="${esc(tl("Dnes napísané slová (zmazanie ich neuberá). Čistý prírastok dnes: {x}", (net > 0 ? "+" : "") + nf(net)))}"><span>Dnes <b class="mono">${nf(d)}</b> / ${nf(g.daily)}</span>${bar(d, g.daily)}</div>` : "") +
     `<div class="goal" title="${fmtNS(totalChars())} normostrán"><span>Spolu <b class="mono">${nf(tw)}</b>${g.total ? " / " + nf(g.total) : " slov"}</span>${g.total ? bar(tw, g.total) : ""}</div>`;
 }
 </script>

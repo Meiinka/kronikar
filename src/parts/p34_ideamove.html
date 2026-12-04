@@ -1,0 +1,157 @@
+<style>
+/* ---- 1.44: chapters and scenes moved out of the book into Scene ideas (and back) ---- */
+.badge.chap{background:var(--accent-soft);color:var(--accent)}
+.idcard:has(.chap){border-left-color:var(--accent)}
+.id-text h3.idsc{font:600 15px var(--f-ui);margin:14px 0 6px;padding-top:8px;border-top:1px dashed var(--line);color:var(--accent)}
+.id-text h2.idch{font:700 17px var(--f-display);margin:20px 0 6px;padding-top:10px;border-top:2px solid var(--line);color:var(--ink)}
+.id-text h2.idch:first-child{margin-top:0;border-top:0;padding-top:0}
+.id-text h3.idsc:first-child{margin-top:0;border-top:0;padding-top:0}
+</style>
+<script>
+/* idea.from = { type: "chapter"|"scene", parent: id of the part / chapter it was in, index, meta: the node without children,
+                 scenes: [{ meta, notes }] (chapter) | notes (scene), title of the part, at } */
+const NODE_SKIP = ["children", "words"];
+const nodeMeta = n => { const m = {}; Object.keys(n).forEach(k => { if (!NODE_SKIP.includes(k)) m[k] = clone(n[k]); }); return m; };
+function sceneToHtml(n) { return (S.items[n.id] && S.items[n.id].html) || ""; }
+/* the chapter or scene leaves the book and becomes one idea – it keeps everything needed to go back where it was */
+function moveNodeToIdeas(id, shelf) {
+  flushEditor();
+  const f = findNode(id); if (!f) return null; const n = f.n, chap = n.type === "folder", part = chap && n.kind === "part";
+  const scenes = []; if (chap) walk(n.children || [], x => { if (x.type === "text") scenes.push(x); });
+  const ents = new Set(); (chap ? scenes : [n]).forEach(x => (x.ents || []).forEach(e => ents.add(e)));
+  const sh = (x, loose) => `<h3 class="idsc${loose ? " loose" : ""}">${esc(x.title || tl("Bez názvu"))}</h3>` + sceneToHtml(x);
+  const chHtml = c => { const L = []; walk(c.children || [], x => { if (x.type === "text") L.push(x); }); return L.map(x => sh(x)).join(""); };
+  /* a part: chapters under H2, their scenes under H3 (scenes right in the part are marked "loose") */
+  const html = part ? (n.children || []).map(c => c.type === "folder" ? `<h2 class="idch">${esc(c.title || tl("Bez názvu"))}</h2>` + chHtml(c) : sh(c, true)).join("") : chap ? chHtml(n) : sceneToHtml(n);
+  const d = { id: uid("id"), t: n.title || "", html, kind: "", st: "idea", ents: [...ents].filter(e => S.ents[e]), created: Date.now(), updated: Date.now(),
+    from: { type: part ? "part" : chap ? "chapter" : "scene", parent: f.parent ? f.parent.id : null, ptitle: f.parent ? f.parent.title || "" : "", index: f.i, meta: nodeMeta(n), at: Date.now() } };
+  if (part) d.from.chapters = (n.children || []).filter(c => c.type === "folder").map(c => ({ meta: nodeMeta(c) }));
+  if (f.parent && f.parent.kind !== "part") d.near = f.parent.id;
+  if (!chap && n.time) d.time = clone(n.time);
+  if (chap) d.from.scenes = scenes.map(x => ({ meta: nodeMeta(x), notes: (S.items[x.id] || {}).notes || "" }));
+  else d.from.notes = (S.items[n.id] || {}).notes || "";
+  if (shelf) d.shelf = true;
+  ideas().unshift(d);
+  /* out of the book (the texts live in the idea now) */
+  f.list.splice(f.i, 1);
+  const gone = []; walk([n], x => gone.push(x.id)); gone.forEach(x => { if (S.items[x]) { delete S.items[x]; qdel(itemPath(S.p.id, x)); } });
+  if (gone.includes(S.sel)) { const nx = f.list[f.i] || f.list[f.i - 1] || f.parent; S.sel = nx ? nx.id : null; }
+  saveProject(); S.textRev = (S.textRev || 0) + 1;
+  return d;
+}
+/* the text of an idea split back at its headings: H2 = chapter (in a part), H3 = scene */
+function ideaTreeFromHtml(d) {
+  const box = document.createElement("div"); box.innerHTML = d.html || ""; const top = []; let ch = null, cur = null;
+  const into = () => ch ? ch.scenes : top;
+  [...box.childNodes].forEach(el => {
+    const tg = el.nodeType === 1 ? el.tagName : "";
+    if (tg === "H2") { ch = { kind: "chapter", title: el.textContent.trim(), scenes: [] }; top.push(ch); cur = null; return; }
+    if (tg === "H3") { if (el.classList.contains("loose")) ch = null; cur = { kind: "scene", title: el.textContent.trim(), html: "" }; into().push(cur); return; }
+    if (!cur) { if (!(el.textContent || "").trim() && tg !== "P") return; cur = { kind: "scene", title: "", html: "" }; into().push(cur); }
+    cur.html += el.nodeType === 1 ? el.outerHTML : esc(el.textContent);
+  });
+  const leftS = [...((d.from && d.from.scenes) || [])], leftC = [...((d.from && d.from.chapters) || [])];
+  const take = (L, t) => { const i = L.findIndex(x => (x.meta.title || "") === t); return i >= 0 ? L.splice(i, 1)[0] : null; };
+  const fixS = L => L.filter(s => s.title || htmlToText(s.html).trim()).map(s => Object.assign(s, { old: take(leftS, s.title) }));
+  return top.map(x => x.kind === "chapter" ? Object.assign(x, { old: take(leftC, x.title), scenes: fixS(x.scenes) }) : x).filter(x => x.kind === "chapter" || x.title || htmlToText(x.html).trim()).map(x => x.kind === "scene" ? fixS([x])[0] : x);
+}
+const ideaScenesFromHtml = d => { const out = []; ideaTreeFromHtml(d).forEach(x => x.kind === "chapter" ? out.push(...x.scenes) : out.push(x)); return out; };
+const idFree = id => id && !findNode(id) && !S.items[id];
+function makeScene(meta, title, html, notes) {
+  const id = idFree(meta && meta.id) ? meta.id : uid("t");
+  const n = Object.assign({ status: "napad", synopsis: "", include: true, ents: [] }, meta || {}, { id, type: "text", title: title || (meta && meta.title) || tl("Nová scéna") });
+  S.items[id] = { id, html: toParas(html), notes: notes || "" }; n.words = countWords(htmlToText(S.items[id].html)); n.ents = (n.ents || []).filter(e => S.ents[e]); saveItem(id);
+  return n;
+}
+/* back into the book as a chapter: its scenes keep their status, characters, time… and their ids (links stay valid) */
+function returnChapterIdea(d, intoId, keep) {
+  const fr = d.from || {}, meta = fr.meta || {};
+  const ch = makeChapter(meta, d.t, ideaScenesFromHtml(d));
+  let list = S.p.binder, at = list.length;
+  if (intoId && intoId !== "__root") { const t = findNode(intoId); if (t) { t.n.children = t.n.children || []; list = t.n.children; at = list.length; setOpen(t.n, true); } }
+  if ((intoId || null) === (fr.parent || null) || (intoId === "__root" && !fr.parent)) at = Math.min(fr.index ?? list.length, list.length);
+  list.splice(at, 0, ch);
+  if (keep) { d.st = "used"; d.scene = ch.id; d.updated = Date.now(); } else S.p.ideas = ideas().filter(x => x !== d);
+  saveProject(); S.textRev = (S.textRev || 0) + 1;
+  return ch;
+}
+function makeChapter(meta, title, scenes) {
+  meta = meta || {};
+  const ch = Object.assign({ open: true, synopsis: "", include: true }, meta, { id: idFree(meta.id) ? meta.id : uid("f"), type: "folder", kind: "chapter", title: title || meta.title || tl("Nová kapitola"), children: [] });
+  scenes.forEach(s => ch.children.push(makeScene(s.old && s.old.meta, s.title, s.html, s.old && s.old.notes)));
+  return ch;
+}
+/* back into the book as a whole part, with its chapters and scenes */
+function returnPartIdea(d, at, keep) {
+  const fr = d.from || {}, meta = fr.meta || {};
+  const pt = Object.assign({ open: true, synopsis: "", include: true }, meta, { id: idFree(meta.id) ? meta.id : uid("f"), type: "folder", kind: "part", title: d.t || meta.title || tl("Nová časť"), children: [] });
+  ideaTreeFromHtml(d).forEach(x => pt.children.push(x.kind === "chapter" ? makeChapter(x.old && x.old.meta, x.title, x.scenes) : makeScene(x.old && x.old.meta, x.title, x.html, x.old && x.old.notes)));
+  const L = S.p.binder; L.splice(at === "end" ? L.length : Math.min(fr.index ?? L.length, L.length), 0, pt);
+  if (keep) { d.st = "used"; d.scene = pt.id; d.updated = Date.now(); } else S.p.ideas = ideas().filter(x => x !== d);
+  saveProject(); S.textRev = (S.textRev || 0) + 1;
+  return pt;
+}
+/* a scene from the book goes back with its own id and settings */
+function ideaRestoreScene(node, d) {
+  const fr = d.from; if (!fr || fr.type !== "scene") return;
+  const meta = fr.meta || {}, oldId = node.id;
+  if (idFree(meta.id)) { S.items[meta.id] = Object.assign(S.items[oldId] || {}, { id: meta.id }); delete S.items[oldId]; qdel(itemPath(S.p.id, oldId)); node.id = meta.id; }
+  ["status", "synopsis", "pov", "place", "povs", "target", "imgs", "refs", "include", "color", "label"].forEach(k => { if (meta[k] !== undefined) node[k] = clone(meta[k]); });
+  if (fr.notes) S.items[node.id].notes = fr.notes;
+}
+/* between scene ideas and "put aside" */
+function ideaShelfExtras(box, d, again) {
+  const foot = $(".id-foot", box); if (!foot) return;
+  /* something set aside needs no kind or status of an idea */
+  if (d.shelf) $$(".id-kind, .id-meta", box).forEach(x => x.hidden = true);
+  const b = document.createElement("button"); b.className = "btn sm ghost"; b.id = "idShelf";
+  b.textContent = d.shelf ? tl("Presunúť medzi nápady") : tl("Odložiť");
+  b.title = d.shelf ? tl("Z odložených do nápadov na scény") : tl("Do Odložených – mimo nápadov aj rukopisu");
+  b.onclick = () => { if (d.shelf) delete d.shelf; else d.shelf = true; d.updated = Date.now(); saveProject(); S.nf.view = d.shelf ? "shelf" : "ideas"; S.idf.sel = d.id; renderNotes($("#main") || box.closest(".notes").parentElement); toast(d.shelf ? tl("Odložené.") : tl("Presunuté medzi nápady na scény.")); };
+  const del = $("#idDel", foot) || $(".confirm", foot); if (del) del.before(b); else foot.appendChild(b);
+}
+/* in the idea: where it came from and the way back */
+function ideaMoveExtras(box, d, again) {
+  const fr = d.from; if (!fr) return;
+  const where = fr.parent && findNode(fr.parent) ? evNodeLabel(fr.parent) || findNode(fr.parent).n.title : fr.ptitle;
+  const info = document.createElement("p"); info.className = "hint"; info.style.margin = "0";
+  info.textContent = (fr.type === "part" ? tl("Časť presunutá z rukopisu") : fr.type === "chapter" ? tl("Kapitola presunutá z rukopisu") : tl("Scéna presunutá z rukopisu")) + (where ? " · " + tl("bola v: {x}", where) : "") + (fr.at ? " · " + relTime(fr.at) : "");
+  $(".id-h", box)?.after(info);
+  if (fr.type === "scene") { const k = $("#idKeep", box); if (k && !k.dataset.set) { k.checked = false; k.dataset.set = 1; } return; }
+  const put = $("#idPut", box); if (!put) return;
+  /* a part goes back as a whole part */
+  if (fr.type === "part") {
+    const T = ideaTreeFromHtml(d), nch = T.filter(x => x.kind === "chapter").length, nsc = ideaScenesFromHtml(d).length;
+    put.innerHTML = `${I.doc}${esc(tl("Vrátiť do rukopisu ako časť…"))}`;
+    put.onclick = () => {
+      const m = modal(`<div class="rt-h"><h3>${esc(tl("Vrátiť časť do rukopisu"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+        <p class="hint" style="margin:0">${esc(tl("Vznikne časť „{x}“: kapitoly podľa veľkých nadpisov ({x}), scény podľa malých ({x}). Kapitoly a scény si nechajú svoje nastavenia.", d.t || tl("Bez názvu"), nch, nsc))}</p>
+        <label class="field"><span>${esc(tl("Kam"))}</span><select class="inp" id="rpAt"><option value="orig">${esc(tl("Na pôvodné miesto"))}</option><option value="end">${esc(tl("Na koniec rukopisu"))}</option></select></label>
+        <label class="chk"><input type="checkbox" id="rpKeep"> ${esc(tl("Nápad si nechať a označiť ako použitý"))}</label>
+        <div class="btnrow"><button class="btn primary" id="rpGo">${esc(tl("Vrátiť do rukopisu"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "narrow");
+      $("#rpGo", m.el).onclick = () => {
+        const ed = $("#idText", box); if (ed) d.html = cleanEditorHtml(ed.innerHTML);
+        const pt = returnPartIdea(d, $("#rpAt", m.el).value, $("#rpKeep", m.el).checked); m.close();
+        toast(tl("Časť „{x}“ je späť v rukopise.", pt.title)); S.idf.sel = null; again();
+      };
+    };
+    return;
+  }
+  /* a chapter goes back as a whole chapter */
+  const parts = []; walk(S.p.binder, n => { if (n.type === "folder" && n.kind === "part") parts.push(n); });
+  const nsc = ideaScenesFromHtml(d).length;
+  put.innerHTML = `${I.doc}${esc(tl("Vrátiť do rukopisu ako kapitolu…"))}`;
+  put.onclick = () => {
+    const m = modal(`<div class="rt-h"><h3>${esc(tl("Vrátiť kapitolu do rukopisu"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+      <p class="hint" style="margin:0">${esc(tl("Vznikne kapitola „{x}“ so scénami podľa nadpisov v texte nápadu ({x}). Scény si nechajú stav, postavy a čas deja.", d.t || tl("Bez názvu"), nsc))}</p>
+      <label class="field"><span>${esc(tl("Kam"))}</span><select class="inp" id="rcInto">${parts.map(n => `<option value="${n.id}"${fr.parent === n.id ? " selected" : ""}>${esc(evNodeLabel(n.id) || n.title)}</option>`).join("")}<option value="__root"${!fr.parent || !findNode(fr.parent) ? " selected" : ""}>${esc(tl("Mimo častí (najvyššia úroveň)"))}</option></select></label>
+      <label class="chk"><input type="checkbox" id="rcKeep"> ${esc(tl("Nápad si nechať a označiť ako použitý"))}</label>
+      <div class="btnrow"><button class="btn primary" id="rcGo">${esc(tl("Vrátiť do rukopisu"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "narrow");
+    $("#rcGo", m.el).onclick = () => {
+      const ed = $("#idText", box); if (ed) d.html = cleanEditorHtml(ed.innerHTML);
+      const ch = returnChapterIdea(d, $("#rcInto", m.el).value, $("#rcKeep", m.el).checked); m.close();
+      toast(tl("Kapitola „{x}“ je späť v rukopise.", ch.title)); S.idf.sel = null; again();
+    };
+  };
+}
+</script>

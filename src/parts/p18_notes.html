@@ -37,6 +37,13 @@
 .st-add{border:1px dashed color-mix(in srgb,var(--nc) 40%,var(--line));background:transparent;border-radius:999px;font-size:12px;padding:2px 6px;color:var(--ink-2);max-width:100%}
 .st-foot{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--ink-3)}
 .sticky .confirm{font-size:12.5px}
+/* 1.48: a note can be rolled up to a few lines (remembered on this device) */
+.st-btn.st-fold svg{transition:transform .15s}
+.sticky.folded .st-fold svg{transform:rotate(180deg)}
+.sticky.folded .st-text{height:6.1em!important;max-height:6.1em;min-height:0;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);cursor:pointer}
+.sticky.folded .st-pics,.sticky.folded .st-refs,.sticky.folded .st-foot{display:none}
+.st-more{display:none;font-size:11.5px;color:var(--ink-3);gap:8px;align-items:center}
+.sticky.folded .st-more{display:flex;min-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ncatedit{display:flex;flex-direction:column;gap:8px}
 .ncrow{display:flex;gap:8px;align-items:center}
 .ncrow input[type=color]{width:34px;height:32px;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--paper);flex:none}
@@ -122,7 +129,7 @@ function delNote(id) { const p = noteData(); p.stickies = p.stickies.filter(s =>
 function goToNode(id) { if (!findNode(id)) return toast("Táto časť rukopisu už neexistuje."); S.sel = id; S.mobBinder = false; S.mode = "write"; $$("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === "write")); renderMode(); }
 
 function renderNotes(main) {
-  if (S.nf.view === "ideas") return renderIdeas(main);
+  if (S.nf.view === "ideas" || S.nf.view === "shelf") { S.idf.shelf = S.nf.view === "shelf"; return renderIdeas(main); }
   const p = noteData(), f = S.nf;
   if (f.cat !== "all" && f.cat !== "" && !p.noteCats.some(c => c.id === f.cat)) f.cat = "all";
   if (f.ref !== "all" && f.ref !== "none" && !refLive(f.ref)) f.ref = "all";
@@ -140,6 +147,7 @@ function renderNotes(main) {
       <input class="inp nsearch" id="nQ" type="search" placeholder="Hľadať v poznámkach" value="${esc(f.q)}" aria-label="Hľadať v poznámkach">
       <select class="inp" id="nRef" aria-label="Filtrovať podľa rukopisu"><option value="all">Celý rukopis</option><option value="none"${f.ref === "none" ? " selected" : ""}>Nepriradené</option>${nodeOptions()}${allEntOptions().replace(/<optgroup label="/g, '<optgroup label="Svet · ')}</select>
       <label class="chk"><input type="checkbox" id="nDone"${f.hideDone ? " checked" : ""}> Skryť vybavené</label>
+      <button class="btn" id="nFoldAll" title="${esc(tl("Zrolovať alebo rozrolovať všetky zobrazené poznámky"))}">${esc(tl(list.length && list.every(stFolded) ? "Rozrolovať všetky" : "Zrolovať všetky"))}</button>
       <button class="btn" id="nCats" aria-pressed="${f.catEdit}">Kategórie</button>
     </div>
     <div class="ncats"><button class="ncat${f.cat === "all" ? " on" : ""}" data-nfc="all">Všetky <b>${base.length}</b></button>${cats.filter(c => c.id || count("")).map(c => catChip(c, count(c.id))).join("")}
@@ -155,6 +163,8 @@ function renderNotes(main) {
   const qi = $("#nQ"); qi.oninput = debounce(() => { f.q = qi.value; renderNotes(main); const n = $("#nQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200);
   $("#nRef").value = f.ref; $("#nRef").onchange = e => { f.ref = e.target.value; renderNotes(main); };
   $("#nDone").onchange = e => { f.hideDone = e.target.checked; renderNotes(main); };
+  const allF = list.length && list.every(stFolded);
+  $("#nFoldAll").onclick = () => { const v = !allF; list.forEach(x => FOLD.set("n", x.id, v)); renderNotes(main); };
   $("#nCats").onclick = () => { f.catEdit = !f.catEdit; f.confirm = null; renderNotes(main); };
   $$("[data-nfc]").forEach(b => b.onclick = () => { f.cat = b.dataset.nfc; renderNotes(main); });
   /* category editor */
@@ -172,14 +182,20 @@ function renderNotes(main) {
   $$(".sticky").forEach(el => bindSticky(el, () => renderNotes(main)));
   if (f.fresh) { const t = $(`.sticky[data-nid="${f.fresh}"] .st-text`); f.fresh = null; t?.focus(); }
 }
+const stFolded = s => typeof FOLD !== "undefined" && FOLD.has("n", s.id);
 function stickyHtml(s) {
   const c = noteCat(s.cat), refs = (s.refs || []).filter(refLive);
   const conf = S.nf.confirm === "note:" + s.id;
-  return `<div class="sticky${s.done ? " done" : ""}${S.nf.fresh === s.id ? " fresh" : ""}" data-nid="${s.id}" style="--nc:${esc(c.color)}">
+  const nImg = (s.imgs || []).length, more = [refs.length ? refs.map(nodeTitle).filter(Boolean).join(", ") : "", nImg ? nImg + " " + tl(nImg === 1 ? "obrázok" : nImg < 5 ? "obrázky" : "obrázkov") : ""].filter(Boolean).join(" · ");
+  return `<div class="sticky${s.done ? " done" : ""}${stFolded(s) ? " folded" : ""}${S.nf.fresh === s.id ? " fresh" : ""}" data-nid="${s.id}" style="--nc:${esc(c.color)}">
     <div class="st-top"><select class="st-cat" aria-label="Kategória">${[...S.p.noteCats, NOCAT].map(x => `<option value="${esc(x.id)}"${x.id === c.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select><span class="spacer"></span>
+      <button class="st-btn st-fold" data-fold title="${esc(tl(stFolded(s) ? "Rozrolovať" : "Zrolovať"))}" aria-label="${esc(tl("Zrolovať / rozrolovať"))}" aria-expanded="${!stFolded(s)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5L8 6l3.5 3.5M4.5 13L8 9.5l3.5 3.5" transform="translate(0 -2)"/></svg></button>
+      <button class="st-btn" data-picadd2 title="${esc(tl("Pridať obrázok alebo GIF"))}" aria-label="${esc(tl("Pridať obrázok"))}">${I.img}</button>
       <button class="st-btn" data-done aria-pressed="${!!s.done}" title="${s.done ? "Vrátiť medzi otvorené" : "Označiť ako vybavené"}" aria-label="Vybavené">${I.check}</button>
       <button class="st-btn" data-del title="Zmazať poznámku" aria-label="Zmazať poznámku">×</button></div>
     <textarea class="st-text" rows="3" placeholder="Napíš poznámku…" aria-label="Text poznámky">${esc(s.text)}</textarea>
+    <div class="st-more no-tr">${esc(more)}</div>
+    <div class="st-pics"></div>
     <div class="st-refs">${refs.map(r => `<span class="st-ref${S.ents[r] && !findNode(r) ? " ent" : ""}"${S.ents[r] && !findNode(r) ? ` style="--ec:${catColor(S.ents[r].cat)}"` : ""}><button class="go" data-go="${r}" title="${S.ents[r] && !findNode(r) ? "Otvoriť vo Svete" : "Otvoriť v rukopise"}">${esc(nodeTitle(r))}</button><button data-unref="${r}" aria-label="Odobrať">×</button></span>`).join("")}
       <select class="st-add" aria-label="Priradiť ku kapitole, scéne alebo postave"><option value="">${refs.length ? "+ ďalšie…" : "+ Priradiť ku kapitole alebo postave…"}</option>${nodeOptions(refs)}${allEntOptions(refs).replace(/<optgroup label="/g, '<optgroup label="Svet · ')}</select></div>
     ${conf ? `<div class="confirm"><b>Zmazať poznámku?</b><div class="btnrow"><button class="btn sm danger solid" data-delyes>Zmazať</button><button class="btn sm" data-delno>Nechať</button></div></div>` : `<div class="st-foot"><span>${relTime(s.updated || s.created)}</span></div>`}
@@ -191,6 +207,9 @@ function bindSticky(el, rerender) {
   requestAnimationFrame(fit);
   ta.oninput = () => { s.text = ta.value; s.updated = Date.now(); fit(); saveProject(); };
   $(".st-cat", el).onchange = e => { s.cat = e.target.value; s.updated = Date.now(); saveProject(); rerender(); };
+  const setFold = v => { FOLD.set("n", s.id, v); el.classList.toggle("folded", v); const b = $("[data-fold]", el); b.setAttribute("aria-expanded", !v); b.title = tl(v ? "Rozrolovať" : "Zrolovať"); requestAnimationFrame(fit); };
+  $("[data-fold]", el).onclick = () => setFold(!el.classList.contains("folded"));
+  ta.addEventListener("focus", () => { if (el.classList.contains("folded")) setFold(false); });
   $("[data-done]", el).onclick = () => { s.done = !s.done; s.updated = Date.now(); saveProject(); rerender(); };
   $("[data-del]", el).onclick = () => { if (!s.text.trim()) { delNote(s.id); return rerender(); } S.nf.confirm = "note:" + s.id; rerender(); };
   $("[data-delyes]", el)?.addEventListener("click", () => { S.nf.confirm = null; delNote(s.id); rerender(); toast("Poznámka zmazaná."); });
@@ -198,6 +217,11 @@ function bindSticky(el, rerender) {
   $(".st-add", el).onchange = e => { const v = e.target.value; if (!v) return; s.refs = [...new Set([...(s.refs || []), v])]; s.updated = Date.now(); saveProject(); rerender(); };
   $$("[data-unref]", el).forEach(b => b.onclick = () => { s.refs = (s.refs || []).filter(r => r !== b.dataset.unref); saveProject(); rerender(); });
   $$("[data-go]", el).forEach(b => b.onclick = () => goRef(b.dataset.go));
+  const pb = $(".st-pics", el), pv = mountPics(pb, () => s.imgs, () => (s.imgs = s.imgs || []), () => { if (!s.imgs.length) delete s.imgs; s.updated = Date.now(); saveProject(); }, { tile: false });
+  if (!(s.imgs || []).length) pb.innerHTML = "";
+  $("[data-picadd2]", el).onclick = async () => { await pv.add(await pickFiles(true)); };
+  bindDrop(el, f => pv.add(f));
+  ta.addEventListener("paste", ev => { const f = [...(ev.clipboardData?.files || [])].filter(isImageFile); if (!f.length) return; ev.preventDefault(); pv.add(f); });
 }
 /* world entry: notes tied to this character / place / … */
 function mountNoteEnt(box, e) {
@@ -208,7 +232,7 @@ function mountNoteEnt(box, e) {
     ${own.length ? `<div class="inotes">${own.map(row).join("")}</div>` : `<span class="hint">Čo treba pri ${e.cat === "postava" ? "tejto postave" : "tomto zázname"} zapracovať, opraviť alebo overiť. Poznámky uvidíš aj na nástenke Poznámky.</span>`}
     <div class="iqadd"><select class="inp" data-eqcat aria-label="Kategória" style="flex:0 1 38%">${[...p.noteCats, NOCAT].map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><input class="inp" data-eqtext placeholder="Nová poznámka…" aria-label="Nová poznámka">${micBtn("data-eqmic", "btn")}<button class="btn" data-eqadd>${I.plus}Pridať</button></div>
     ${own.length ? `<button class="lnk hint" data-eqall>Otvoriť na nástenke Poznámky →</button>` : ""}
-    ${ideas().some(d => (d.ents || []).includes(e.id)) ? `<div class="lbl" style="margin-top:10px">${esc(tl("Nápady na scény"))}</div>${ideasListHtml(ideas().filter(d => (d.ents || []).includes(e.id)))}` : ""}`;
+    ${ideaPool(false).some(d => (d.ents || []).includes(e.id)) ? `<div class="lbl" style="margin-top:10px">${esc(tl("Nápady na scény"))}</div>${ideasListHtml(ideaPool(false).filter(d => (d.ents || []).includes(e.id)))}` : ""}`;
   const again = () => { mountNoteEnt(box, e); const card = document.querySelector(`.ecard[data-ent="${e.id}"]`); if (card) { card.querySelector(".nbadge")?.remove(); const nb = noteBadge(e.id); if (nb) card.insertAdjacentHTML("afterbegin", nb); } };
   const add = () => { const t = $("[data-eqtext]", box).value.trim(); if (!t) return $("[data-eqtext]", box).focus(); addNote({ text: t, cat: $("[data-eqcat]", box).value, refs: [e.id] }); again(); toast("Poznámka pridaná."); };
   bindIdeasList(box);
@@ -229,7 +253,7 @@ function mountNoteInsp(box, n) {
     <div class="inotes">${own.map(s => row(s)).join("")}${inside.map(s => row(s, (s.refs || []).map(nodeTitle).filter(Boolean)[0] || "")).join("")}${parentNotes.map(s => row(s, "z nadradenej kapitoly")).join("")}</div>
     <div class="iqadd"><select class="inp" id="iqCat" aria-label="Kategória" style="flex:0 1 44%">${[...p.noteCats, NOCAT].map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><input class="inp" id="iqText" placeholder="Nová poznámka…" aria-label="Nová poznámka">${micBtn('id="iqMic"', "btn")}</div>
     <div class="btnrow"><button class="btn sm" id="iqAdd">${I.plus}Pridať</button><button class="btn sm ghost" id="iqAll">Všetky poznámky</button></div>
-    ${(() => { const L = ideas().filter(d => d.near === n.id || d.scene === n.id || (d.near && findNode(d.near)?.parent?.id === n.id)); return L.length ? `<span class="lbl" style="margin-top:8px">${esc(tl("Nápady na scény"))}</span>${ideasListHtml(L)}` : ""; })()}`;
+    ${(() => { const L = ideaPool(false).filter(d => d.near === n.id || d.scene === n.id || (d.near && findNode(d.near)?.parent?.id === n.id)); return L.length ? `<span class="lbl" style="margin-top:8px">${esc(tl("Nápady na scény"))}</span>${ideasListHtml(L)}` : ""; })()}`;
   const rerender = () => { mountNoteInsp(box, n); const b = $(`#binder .bnode[data-id="${n.id}"] .nbadge`), w = $(`#binder .bnode[data-id="${n.id}"]`); if (w) { b?.remove(); const nb = noteBadge(n.id); if (nb) $(".w", w)?.insertAdjacentHTML("beforebegin", nb); } };
   const add = () => { const t = $("#iqText").value.trim(); if (!t) return $("#iqText").focus(); addNote({ text: t, cat: $("#iqCat").value, refs: [n.id] }); rerender(); toast("Poznámka pridaná."); };
   bindIdeasList(box);
@@ -243,12 +267,14 @@ function mountNoteInsp(box, n) {
 /* ================= scene ideas: longer drafts kept outside the book (S.p.ideas) =================
    idea = {id, t, html, kind: "future"|"retro"|"", st: "idea"|"wip"|"used", ents: [], near: nodeId, time: {from,to}, scene: nodeId, created, updated} */
 const ideas = () => (S.p.ideas = S.p.ideas || []);
+/* 1.52: "Odložené" (put aside) are kept in the same list, marked shelf */
+const ideaPool = shelf => ideas().filter(d => !!d.shelf === !!shelf);
 const IDEA_KIND = { "": "Neurčené", future: "Do budúcnosti", retro: "Retrospektíva" };
 const IDEA_ST = { idea: "Nápad", wip: "Rozpracované", used: "Použité v rukopise" };
 S.idf = { kind: "all", q: "", sel: null, confirm: null, put: false };
-const notesSwitch = () => `<div class="segs nswitch"><button class="seg${S.nf.view !== "ideas" ? " on" : ""}" data-nview="notes">${esc(tl("Lepiace poznámky"))}</button><button class="seg${S.nf.view === "ideas" ? " on" : ""}" data-nview="ideas">${esc(tl("Nápady na scény"))} ${ideas().length ? `<b class="mono">${ideas().length}</b>` : ""}</button></div>`;
+const notesSwitch = () => { const ni = ideaPool(false).length, ns = ideaPool(true).length; return `<div class="segs nswitch"><button class="seg${S.nf.view !== "ideas" && S.nf.view !== "shelf" ? " on" : ""}" data-nview="notes">${esc(tl("Lepiace poznámky"))}</button><button class="seg${S.nf.view === "ideas" ? " on" : ""}" data-nview="ideas">${esc(tl("Nápady na scény"))} ${ni ? `<b class="mono">${ni}</b>` : ""}</button><button class="seg${S.nf.view === "shelf" ? " on" : ""}" data-nview="shelf" title="${esc(tl("Kapitoly a scény, ktoré si vybrala z rukopisu, ale nechceš ich zmazať"))}">${esc(tl("Odložené"))} ${ns ? `<b class="mono">${ns}</b>` : ""}</button></div>`; };
 function bindNotesSwitch(main) { $$("[data-nview]", main).forEach(b => b.onclick = () => { S.nf.view = b.dataset.nview; renderNotes(main); }); }
-function openIdea(id) { S.nf.view = "ideas"; S.idf.sel = id; S.idf.confirm = null; S.idf.put = false; setMode("notes"); }
+function openIdea(id) { S.nf.view = (ideas().find(x => x.id === id) || {}).shelf ? "shelf" : "ideas"; S.idf.sel = id; S.idf.confirm = null; S.idf.put = false; setMode("notes"); }
 const ideaWords = d => countWords(htmlToText(d.html || ""));
 /* contenteditable output → clean paragraphs (loose text lines and divs become <p>) */
 function toParas(html) {
@@ -258,27 +284,28 @@ function toParas(html) {
   flush(); return out.join("");
 }
 function renderIdeas(main) {
-  const f = S.idf, q = norm(f.q.trim());
-  if (f.sel && !ideas().some(d => d.id === f.sel)) f.sel = null;
-  const list = ideas().filter(d => (f.kind === "all" || (f.kind === "used" ? d.st === "used" : d.kind === f.kind && d.st !== "used")) && (!q || norm(d.t + " " + htmlToText(d.html || "")).includes(q))).sort((a, b) => (a.st === "used" ? 1 : 0) - (b.st === "used" ? 1 : 0) || (b.updated || b.created || 0) - (a.updated || a.created || 0));
-  const cnt = k => ideas().filter(d => k === "used" ? d.st === "used" : d.kind === k && d.st !== "used").length;
+  const f = S.idf, q = norm(f.q.trim()), SH = !!f.shelf, pool = () => ideaPool(SH);
+  if (SH) f.kind = "all";
+  if (f.sel && !pool().some(d => d.id === f.sel)) f.sel = null;
+  const list = pool().filter(d => (f.kind === "all" || (f.kind === "used" ? d.st === "used" : d.kind === f.kind && d.st !== "used")) && (!q || norm(d.t + " " + htmlToText(d.html || "")).includes(q))).sort((a, b) => (a.st === "used" ? 1 : 0) - (b.st === "used" ? 1 : 0) || (b.updated || b.created || 0) - (a.updated || a.created || 0));
+  const cnt = k => pool().filter(d => k === "used" ? d.st === "used" : d.kind === k && d.st !== "used").length;
   const card = d => `<button class="idcard${f.sel === d.id ? " sel" : ""}${d.st === "used" ? " used" : ""}" data-idea="${d.id}">
-      <span class="idk">${d.kind ? `<span class="badge ${d.kind === "retro" ? "retro" : "fut"}">${esc(tl(IDEA_KIND[d.kind] || String(d.kind)))}</span>` : ""}${d.st && d.st !== "idea" ? `<span class="badge soft">${esc(tl(IDEA_ST[d.st] || String(d.st)))}</span>` : ""}</span>
+      <span class="idk">${d.from ? `<span class="badge chap">${esc(tl(d.from.type === "part" ? "Časť z rukopisu" : d.from.type === "chapter" ? "Kapitola z rukopisu" : "Scéna z rukopisu"))}</span>` : ""}${d.kind ? `<span class="badge ${d.kind === "retro" ? "retro" : "fut"}">${esc(tl(IDEA_KIND[d.kind] || String(d.kind)))}</span>` : ""}${d.st && d.st !== "idea" ? `<span class="badge soft">${esc(tl(IDEA_ST[d.st] || String(d.st)))}</span>` : ""}</span>
       <b class="no-tr">${esc(d.t || tl("Bez názvu"))}</b>
       <span class="ids no-tr">${esc(htmlToText(d.html || "").replace(/\s+/g, " ").slice(0, 150))}</span>
       <span class="idm">${(d.ents || []).filter(id => S.ents[id]).map(id => `<i class="dot" style="background:${catColor(S.ents[id].cat)}"></i><span class="no-tr">${esc(S.ents[id].name)}</span>`).join(" ")}${d.near && findNode(d.near) ? ` · <span class="no-tr">${esc(evNodeLabel(d.near))}</span>` : ""}<span class="spacer"></span><span class="mono">${nf(ideaWords(d))} ${esc(tl("sl."))}</span></span></button>`;
-  const d = ideas().find(x => x.id === f.sel);
+  const d = pool().find(x => x.id === f.sel);
   main.innerHTML = `<div class="notes"><div class="notes-in">
-    <div class="nbar">${notesSwitch()}<button class="btn primary" id="idAdd">${I.plus}${esc(tl("Nový nápad"))}</button>
-      <input class="inp nsearch" id="idQ" type="search" placeholder="${esc(tl("Hľadať v nápadoch"))}" value="${esc(f.q)}"></div>
-    <div class="ncats"><button class="ncat${f.kind === "all" ? " on" : ""}" data-idk="all">${esc(tl("Všetky"))} <b>${ideas().length}</b></button><button class="ncat${f.kind === "future" ? " on" : ""}" data-idk="future" style="--nc:#2F6FA8"><i></i>${esc(tl("Do budúcnosti"))} <b>${cnt("future")}</b></button><button class="ncat${f.kind === "retro" ? " on" : ""}" data-idk="retro" style="--nc:#8E3550"><i></i>${esc(tl("Retrospektívy"))} <b>${cnt("retro")}</b></button><button class="ncat${f.kind === "" ? " on" : ""}" data-idk="" style="--nc:#8790A1"><i></i>${esc(tl("Neurčené"))} <b>${cnt("")}</b></button><button class="ncat${f.kind === "used" ? " on" : ""}" data-idk="used" style="--nc:var(--st-hotovo)"><i></i>${esc(tl("Použité"))} <b>${cnt("used")}</b></button></div>
+    <div class="nbar">${notesSwitch()}<button class="btn primary" id="idAdd">${I.plus}${esc(tl(SH ? "Odložiť text" : "Nový nápad"))}</button>
+      <input class="inp nsearch" id="idQ" type="search" placeholder="${esc(tl(SH ? "Hľadať v odložených" : "Hľadať v nápadoch"))}" value="${esc(f.q)}"></div>
+    ${SH ? `<p class="hint" style="margin:0 0 4px">${esc(tl("Kapitoly, časti a scény, ktoré si odložila mimo knihy. Nie sú v rukopise, počte slov ani v exporte – a kedykoľvek ich vrátiš na pôvodné miesto."))}</p>` : ""}<div class="ncats"${SH ? " hidden" : ""}><button class="ncat${f.kind === "all" ? " on" : ""}" data-idk="all">${esc(tl("Všetky"))} <b>${pool().length}</b></button><button class="ncat${f.kind === "future" ? " on" : ""}" data-idk="future" style="--nc:#2F6FA8"><i></i>${esc(tl("Do budúcnosti"))} <b>${cnt("future")}</b></button><button class="ncat${f.kind === "retro" ? " on" : ""}" data-idk="retro" style="--nc:#8E3550"><i></i>${esc(tl("Retrospektívy"))} <b>${cnt("retro")}</b></button><button class="ncat${f.kind === "" ? " on" : ""}" data-idk="" style="--nc:#8790A1"><i></i>${esc(tl("Neurčené"))} <b>${cnt("")}</b></button><button class="ncat${f.kind === "used" ? " on" : ""}" data-idk="used" style="--nc:var(--st-hotovo)"><i></i>${esc(tl("Použité"))} <b>${cnt("used")}</b></button></div>
     <div class="ideas${d ? " has-sel" : ""}">
-      <div class="idlist">${list.map(card).join("") || `<div class="nempty"><h3>${esc(ideas().length ? tl("Nič tomu nezodpovedá") : tl("Zatiaľ žiadne nápady"))}</h3><p>${esc(tl("Scény, ktoré už máš v hlave, ale do rukopisu ešte nepatria – kľudne aj dlhšie. Označ, či sú do budúcnosti alebo retrospektíva, prepoj ich s postavami a kapitolou. Keď príde ich čas, jedným tlačidlom ich vložíš do rukopisu ako scénu."))}</p></div>`}</div>
-      <div class="iddet card" id="idDet">${d ? "" : `<p class="hint">${esc(tl("Vyber nápad zo zoznamu alebo pridaj nový."))}</p>`}</div>
+      <div class="idlist">${list.map(card).join("") || `<div class="nempty"><h3>${esc(pool().length ? tl("Nič tomu nezodpovedá") : tl(SH ? "Zatiaľ nič odložené" : "Zatiaľ žiadne nápady"))}</h3><p>${SH ? esc(tl("V rukopise v inšpektore kapitoly, časti alebo scény klikni na „Odložiť“. Zmizne z knihy, ale ostane tu celá – aj so scénami a nastaveniami.")) : esc(tl("Scény, ktoré už máš v hlave, ale do rukopisu ešte nepatria – kľudne aj dlhšie. Označ, či sú do budúcnosti alebo retrospektíva, prepoj ich s postavami a kapitolou. Keď príde ich čas, jedným tlačidlom ich vložíš do rukopisu ako scénu."))}</p></div>`}</div>
+      <div class="iddet card" id="idDet">${d ? "" : `<p class="hint">${esc(tl(SH ? "Vyber odložený text zo zoznamu." : "Vyber nápad zo zoznamu alebo pridaj nový."))}</p>`}</div>
     </div></div></div>`;
   bindNotesSwitch(main);
   const again = () => renderIdeas(main);
-  $("#idAdd").onclick = () => { const n = { id: uid("id"), t: "", html: "", kind: "", st: "idea", ents: [], created: Date.now() }; ideas().unshift(n); f.sel = n.id; f.kind = "all"; f.q = ""; saveProject(); again(); setTimeout(() => $("#idT")?.focus(), 30); };
+  $("#idAdd").onclick = () => { const n = { id: uid("id"), t: "", html: "", kind: "", st: "idea", ents: [], created: Date.now() }; if (SH) n.shelf = true; ideas().unshift(n); f.sel = n.id; f.kind = "all"; f.q = ""; saveProject(); again(); setTimeout(() => $("#idT")?.focus(), 30); };
   const qi = $("#idQ"); qi.oninput = debounce(() => { f.q = qi.value; again(); const n = $("#idQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200);
   $$("[data-idk]", main).forEach(b => b.onclick = () => { f.kind = b.dataset.idk; again(); });
   $$("[data-idea]", main).forEach(b => b.onclick = () => { f.sel = b.dataset.idea; f.confirm = null; f.put = false; again(); if (innerWidth < 860) window.scrollTo(0, 0); });
@@ -330,6 +357,7 @@ function mountIdeaDetail(box, d, again) {
     const place = node.ents.find(id => S.ents[id].cat === "krajina"); if (place) node.place = place;
     if (d.time && tvOk(d.time.from)) node.time = JSON.parse(JSON.stringify(d.time));
     node.synopsis = d.kind === "retro" ? tl("Retrospektíva") : "";
+    ideaRestoreScene(node, d);
     saveItem(node.id); saveProject();
     if (keep) { d.st = "used"; d.scene = node.id; d.updated = Date.now(); } else S.p.ideas = ideas().filter(x => x !== d);
     f.put = false; saveProject(); if (!into) S.sel = prevSel || node.id;
@@ -338,6 +366,8 @@ function mountIdeaDetail(box, d, again) {
   $("#idDel", box)?.addEventListener("click", () => { if (!d.t && !htmlToText(d.html || "").trim()) { S.p.ideas = ideas().filter(x => x !== d); f.sel = null; saveProject(); return again(); } f.confirm = d.id; again(); });
   $("#idDelNo", box)?.addEventListener("click", () => { f.confirm = null; again(); });
   $("#idDelYes", box)?.addEventListener("click", () => { S.p.ideas = ideas().filter(x => x !== d); f.sel = null; f.confirm = null; saveProject(); again(); toast(tl("Nápad zmazaný.")); });
+  ideaMoveExtras(box, d, again);
+  ideaShelfExtras(box, d, again);
 }
 /* small lists of ideas in a world entry and in the chapter inspector */
 function ideasListHtml(list) { return list.length ? `<div class="idmini">${list.map(d => `<button class="lnk" data-openidea="${d.id}">${d.kind === "retro" ? "↩ " : d.kind === "future" ? "→ " : ""}<span class="no-tr">${esc(d.t || tl("Bez názvu"))}</span>${d.st === "used" ? ` <small class="hint">· ${esc(tl("použité"))}</small>` : ""}</button>`).join("")}</div>` : ""; }

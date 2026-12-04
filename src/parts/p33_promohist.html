@@ -1,0 +1,235 @@
+<style>
+/* ---- 1.43: Promo – drafts (history), undo, post plan, carousels, own templates ---- */
+.pcol{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ptop{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ptop .inp{width:auto;min-width:0}
+.ptop .pname{flex:1 1 160px}
+.ptop .btn:disabled{opacity:.35}
+.ptoday{display:flex;flex-direction:column;gap:4px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:9px;padding:7px 10px;font-size:13px}
+.ptoday .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ptoday .r b{flex:1;min-width:120px}
+.phl{display:flex;flex-direction:column;gap:5px;max-height:420px;overflow:auto}
+.ph1{display:flex;gap:8px;align-items:center;border:1px solid var(--line-2);border-radius:8px;padding:5px 7px;background:var(--paper);cursor:pointer}
+.ph1.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ph1 .th{width:44px;height:55px;border-radius:4px;object-fit:cover;background:var(--panel);flex:none}
+.ph1 .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ph1 .n{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph1 .m{font-size:11px;color:var(--ink-3)}
+.ph1 button{border:0;background:none;color:var(--ink-3);cursor:pointer;padding:2px 4px;font-size:13px}
+.ph1 button:hover{color:var(--ink)}
+.pst-b{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:1px 5px;background:var(--panel);color:var(--ink-2)}
+.pst-b.done{background:var(--accent-soft);color:var(--accent)}
+.pst-b.posted{background:#2e8b571f;color:#2e8b57}
+.pcal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.pcal .h{font-size:10px;color:var(--ink-3);text-align:center;text-transform:uppercase}
+.pcal .d{min-height:46px;border:1px solid var(--line-2);border-radius:6px;padding:2px;display:flex;flex-direction:column;gap:2px;font-size:10px;background:var(--paper)}
+.pcal .d.out{opacity:.35}.pcal .d.tod{border-color:var(--accent)}
+.pcal .d .dn{color:var(--ink-3)}
+.pcal .d img{width:100%;height:26px;object-fit:cover;border-radius:3px;cursor:pointer}
+.pcal .d .x{font-size:10px;background:var(--accent-soft);border-radius:3px;padding:0 2px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pslides{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.pslides .sl{width:40px;height:50px;border:1px solid var(--line);border-radius:5px;padding:0;overflow:hidden;cursor:pointer;background:var(--panel);position:relative;font:600 11px var(--f-mono);color:var(--ink-2)}
+.pslides .sl img{width:100%;height:100%;object-fit:cover;display:block}
+.pslides .sl i{position:absolute;left:2px;bottom:1px;font-style:normal;background:rgba(0,0,0,.55);color:#fff;border-radius:3px;padding:0 3px;font-size:9px}
+.pslides .sl.on{outline:2px solid var(--accent);outline-offset:1px}
+</style>
+<script>
+/* ================= Promo drafts =================
+   promo().drafts = [{ id, name, at, upd, st: "draft"|"done"|"posted", date (planned YYYY-MM-DD), card }]   promo().cur = id of the open one
+   card.decks = { type: [design, …] } further slides of a carousel, card.si = slide shown (0 = card.designs[type])
+   promo().tpls = [{ id, name, type, style, accent, D }]   promo().tplDef = { type: id } */
+const PST = { draft: "Rozpracované", done: "Hotové", posted: "Zverejnené" };
+Object.assign(PED, { undo: [], redo: [], last: null, lastT: 0, for: null, thumbs: {}, hv: "list", hf: "all", calM: null });
+const pDrafts = () => promo().drafts || [];
+const curDraft = () => { const p = promo(); return p.cur ? pDrafts().find(d => d.id === p.cur) || null : null; };
+promoCard = function () {
+  const p = promo(), d = curDraft(), c = d ? d.card : (p.card = p.card || {});
+  Object.entries({ type: "quote", fmt: "pt", style: "pergamen", accent: "" }).forEach(([k, v]) => { if (!(k in c)) c[k] = v; });
+  return c;
+};
+/* the active slide of a carousel */
+designOf = function (c) {
+  c.designs = c.designs || {};
+  const si = c.si || 0; if (si > 0) { const L = (c.decks || {})[c.type] || []; if (L[si - 1]) return L[si - 1]; c.si = 0; }
+  return c.designs[c.type] || null;
+};
+const pSlides = c => { const D0 = c.designs && c.designs[c.type]; return D0 ? [D0, ...((c.decks || {})[c.type] || [])] : []; };
+const pReid = D => { const n = clone(D); n.layers.forEach(l => l.id = pid()); return n; };
+/* a fresh picture (from a catch, a chapter, or "New picture") – the open draft is left as it is */
+function pFresh(type) { const p = promo(), b = promoCard(), n = { type: type || b.type, fmt: b.fmt, style: b.style, accent: b.accent || "" }; p.card = n; delete p.cur; PED.sel = null; PED.for = null; return n; }
+function pAutoName(d) {
+  const c = d.card || {}, D = c.designs && c.designs[c.type], m = D && D.layers.find(l => l.role === "main");
+  const t = m ? pTokens(m.text).replace(/\s+/g, " ").trim() : ""; const ty = (PTYPES.find(x => x[0] === c.type) || [0, ""])[1];
+  return (t ? (t.length > 38 ? t.slice(0, 36) + "…" : t) : tl(ty));
+}
+/* the first change makes the picture a draft */
+function ensureDraft(c) {
+  const p = promo(); if (curDraft() && curDraft().card === c) return curDraft();
+  if (p.card !== c) return null;
+  const d = { id: uid("pd"), at: Date.now(), upd: Date.now(), st: "draft", card: c };
+  (p.drafts = p.drafts || []).unshift(d); p.cur = d.id; delete p.card; return d;
+}
+/* called after every change */
+function pTouch() {
+  const c = promoCard(), d = ensureDraft(c); if (d) d.upd = Date.now();
+  pTrack(c);
+}
+/* ---------- undo / redo ---------- */
+const pState = c => JSON.stringify({ type: c.type, fmt: c.fmt, style: c.style, accent: c.accent || "", designs: c.designs || {}, decks: c.decks || {}, si: c.si || 0 });
+function pTrackInit(c) { if (PED.for === c) return; PED.for = c; PED.undo = []; PED.redo = []; PED.last = pState(c); PED.lastT = 0; }
+function pTrack(c) {
+  if (PED.for !== c) { pTrackInit(c); return; }
+  const now = pState(c); if (now === PED.last) return;
+  /* quick series of changes (a slider, typing) is one step */
+  if (Date.now() - PED.lastT > 700 || !PED.undo.length) { PED.undo.push(PED.last); if (PED.undo.length > 80) PED.undo.shift(); }
+  PED.last = now; PED.lastT = Date.now(); PED.redo = [];
+  const u = document.getElementById("phUndo"), r = document.getElementById("phRedo"); if (u) u.disabled = !PED.undo.length; if (r) r.disabled = true;
+}
+function pRestore(c, st) { const o = JSON.parse(st); Object.assign(c, { type: o.type, fmt: o.fmt, style: o.style, accent: o.accent, designs: o.designs, decks: o.decks, si: o.si }); PED.last = st; PED.lastT = 0; PED.sel = null; }
+function pUndo(c, go) { if (PED.for !== c || !PED.undo.length) return false; PED.redo.push(pState(c)); pRestore(c, PED.undo.pop()); go(); return true; }
+function pRedo(c, go) { if (PED.for !== c || !PED.redo.length) return false; PED.undo.push(pState(c)); pRestore(c, PED.redo.pop()); go(); return true; }
+let pKeysBound = false;
+function pBindKeys() {
+  if (pKeysBound) return; pKeysBound = true;
+  document.addEventListener("keydown", ev => {
+    if (S.mode !== "promo" || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    const t = ev.target; if (t && (t.closest?.("input,textarea,select,[contenteditable=true]"))) return;
+    const k = ev.key.toLowerCase(), u = k === "z" && !ev.shiftKey, r = k === "y" || (k === "z" && ev.shiftKey); if (!u && !r) return;
+    const btn = document.getElementById(u ? "phUndo" : "phRedo"); if (btn && !btn.disabled) { ev.preventDefault(); btn.click(); }
+  });
+}
+/* ---------- thumbnails ---------- */
+async function pThumb(card, D, key) {
+  if (PED.thumbs[key]) return PED.thumbs[key];
+  const cv = await renderDesign(Object.assign({}, card, { layer: "all" }), D ? { D } : {}), s = document.createElement("canvas");
+  s.width = 120; s.height = Math.round(120 * cv.height / cv.width); s.getContext("2d").drawImage(cv, 0, 0, s.width, s.height);
+  return (PED.thumbs[key] = s.toDataURL("image/jpeg", .8));
+}
+function pThumbsIn(box, list) {
+  (async () => { for (const [sel, card, D, key] of list) { const el = box.querySelector(sel); if (!el) continue; try { el.src = await pThumb(card, D, key); } catch (e) { console.warn(e); } } })();
+}
+/* ---------- templates ---------- */
+const pTpls = () => promo().tpls || [];
+function pApplyTpl(c, t, base) {
+  /* the template's look and positions, the texts that belong to this picture */
+  const n = pReid(t.D), from = base || designOf(c);
+  n.layers = n.layers.filter(l => l.role !== "page");
+  ["main", "attr", "label", "sub"].forEach(r => { const a = from && from.layers.find(l => l.role === r), b = n.layers.find(l => l.role === r); if (a && b) b.text = a.text; else if (b && from && r !== "main") n.layers = n.layers.filter(l => l !== b); });
+  if (from && from.bg && from.bg.img && !(t.D.bg || {}).img) n.bg.img = from.bg.img;
+  if (footOff()) n.layers.forEach(l => { if (l.role === "foot") l.hidden = true; });
+  if (t.style && PSTY[t.style]) c.style = t.style; c.accent = t.accent || ""; n.edited = true; return n;
+}
+const pBuild0 = buildDesign;
+buildDesign = async function (c) {
+  const D = await pBuild0(c), p = promo(), id = (p.tplDef || {})[c.type], t = id && pTpls().find(x => x.id === id);
+  return t ? pApplyTpl(c, t, D) : D;
+};
+/* ---------- the panels ---------- */
+function mountPromoHist(main, c, k) {
+  const p = promo(), d = curDraft(), go = () => { k.svRaw(); k.again(); };
+  pTrackInit(c); pBindKeys();
+  /* --- top bar: undo, name, status, date, new --- */
+  const top = $("#pTop", main), td = today();
+  const due = pDrafts().filter(x => x.date && x.date <= td && x.st !== "posted").sort((a, b) => a.date < b.date ? -1 : 1);
+  top.innerHTML = `${due.length ? `<div class="ptoday"><span class="lbl" style="margin:0">${esc(tl("Na zverejnenie"))}</span>${due.map(x => `<div class="r" data-due="${x.id}"><b class="no-tr">${esc(x.name || pAutoName(x))}</b><span class="hint">${esc(x.date === td ? tl("dnes") : tl("meškalo od {x}", fmtDay(x.date)))}</span><button class="btn sm" data-dopen>${esc(tl("Otvoriť"))}</button><button class="btn sm primary" data-dpost>${esc(tl("Zverejnené"))}</button></div>`).join("")}</div>` : ""}
+    <div class="ptop"><button class="btn sm" id="phUndo" title="${esc(tl("Späť (Ctrl+Z)"))}" aria-label="${esc(tl("Krok späť"))}"${PED.undo.length ? "" : " disabled"}>↶</button><button class="btn sm" id="phRedo" title="${esc(tl("Znova (Ctrl+Y)"))}" aria-label="${esc(tl("Krok dopredu"))}"${PED.redo.length ? "" : " disabled"}>↷</button>
+      ${d ? `<input class="inp pname no-tr" id="phName" value="${esc(d.name || "")}" placeholder="${esc(pAutoName(d))}" title="${esc(tl("Názov konceptu"))}">
+      <select class="inp" id="phSt">${Object.entries(PST).map(([v, n]) => `<option value="${v}"${d.st === v ? " selected" : ""}>${esc(tl(n))}</option>`).join("")}</select>
+      <label class="hint" style="display:flex;gap:4px;align-items:center">${esc(tl("Zverejniť"))} <input class="inp" type="date" id="phDate" value="${esc(d.date || "")}"></label>`
+      : `<span class="hint" style="flex:1">${esc(tl("Nový obrázok – uloží sa medzi rozpracované pri prvej úprave."))}</span>`}
+      <button class="btn sm" id="phNew">${I.plus}${esc(tl("Nový obrázok"))}</button></div>
+    <div class="ptop"><select class="inp" id="phTpl" style="flex:1 1 140px"><option value="">${esc(tl("Moje šablóny…"))}</option>${pTpls().filter(t => t.type === c.type).map(t => `<option value="${t.id}">${esc(t.name)}${(p.tplDef || {})[c.type] === t.id ? " ★" : ""}</option>`).join("")}</select>
+      <button class="btn sm" id="phTplUse" disabled>${esc(tl("Použiť"))}</button><button class="btn sm ghost" id="phTplDef" disabled title="${esc(tl("Predvolená pre nové obrázky tohto typu"))}">★</button><button class="btn sm ghost danger" id="phTplDel" disabled aria-label="${esc(tl("Zmazať šablónu"))}">×</button>
+      <button class="btn sm ghost" id="phTplSave">${esc(tl("Uložiť ako šablónu"))}</button></div>`;
+  $("#phUndo", top).onclick = () => pUndo(c, go); $("#phRedo", top).onclick = () => pRedo(c, go);
+  $("#phNew", top).onclick = () => { pFresh(); k.again(); };
+  $$("[data-due]", top).forEach(r => { const x = pDrafts().find(y => y.id === r.dataset.due); $("[data-dopen]", r).onclick = () => { p.cur = x.id; delete p.card; PED.sel = null; k.again(); }; $("[data-dpost]", r).onclick = () => { x.st = "posted"; saveProject(); k.again(); }; });
+  if (d) {
+    $("#phName", top).oninput = debounce(ev => { d.name = ev.target.value.trim(); if (!d.name) delete d.name; saveProject(); drawHist(); }, 400);
+    $("#phSt", top).onchange = ev => { d.st = ev.target.value; saveProject(); drawHist(); };
+    $("#phDate", top).onchange = ev => { if (ev.target.value) d.date = ev.target.value; else delete d.date; saveProject(); k.again(); };
+  }
+  const tsel = $("#phTpl", top), tOf = () => pTpls().find(t => t.id === tsel.value);
+  tsel.onchange = () => ["#phTplUse", "#phTplDef", "#phTplDel"].forEach(s => $(s, top).disabled = !tsel.value);
+  $("#phTplUse", top).onclick = () => { const t = tOf(); if (!t) return; const n = pApplyTpl(c, t); if ((c.si || 0) > 0) c.decks[c.type][c.si - 1] = n; else c.designs[c.type] = n; PED.sel = null; pTouch(); go(); };
+  $("#phTplDef", top).onclick = () => { const t = tOf(); if (!t) return; p.tplDef = p.tplDef || {}; if (p.tplDef[c.type] === t.id) delete p.tplDef[c.type]; else p.tplDef[c.type] = t.id; saveProject(); toast(p.tplDef[c.type] ? tl("Nové obrázky tohto typu začnú touto šablónou.") : tl("Predvolená šablóna zrušená.")); k.again(); };
+  $("#phTplDel", top).onclick = () => { const t = tOf(); if (!t) return; p.tpls = pTpls().filter(x => x !== t); if ((p.tplDef || {})[c.type] === t.id) delete p.tplDef[c.type]; saveProject(); k.again(); };
+  $("#phTplSave", top).onclick = () => {
+    const D = designOf(c); if (!D) return;
+    const m = modal(`<div class="rt-h"><h3>${esc(tl("Uložiť ako šablónu"))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+      <p class="hint" style="margin:0">${esc(tl("Šablóna si pamätá písma, pozície, farby a pozadie. Texty sa pri použití vezmú z obrázka, na ktorý ju dáš."))}</p>
+      <input class="inp" id="tpN" placeholder="${esc(tl("Názov šablóny"))}"><div class="btnrow"><button class="btn primary" id="tpOk">${esc(tl("Uložiť"))}</button><span class="spacer" style="flex:1"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "narrow");
+    setTimeout(() => $("#tpN", m.el)?.focus(), 30);
+    $("#tpOk", m.el).onclick = () => { const n = $("#tpN", m.el).value.trim() || tl(PTYPES.find(x => x[0] === c.type)[1]) + " " + (pTpls().length + 1); const t = { id: uid("pt"), name: n, type: c.type, style: c.style, accent: c.accent || "", D: clone(D) }; delete t.D.edited; t.D.layers = t.D.layers.filter(l => l.role !== "page"); (p.tpls = p.tpls || []).push(t); saveProject(); m.close(); toast(tl("Šablóna uložená.")); k.again(); };
+  };
+  /* --- carousel slides --- */
+  const sb = $("#pSlides", main), SL = pSlides(c), si = c.si || 0;
+  sb.innerHTML = `<div class="pslides">${SL.length > 1 ? SL.map((D, i) => `<button class="sl${i === si ? " on" : ""}" data-sl="${i}" title="${esc(tl("Snímka {x}", i + 1))}"><img alt=""><i>${i + 1}</i></button>`).join("") : ""}
+    <button class="btn sm" id="slAdd" title="${esc(tl("Pridať ďalšiu snímku – kópiu tejto"))}">${I.plus}${esc(tl(SL.length > 1 ? "Snímka" : "Karusel – ďalšia snímka"))}</button>
+    ${c.type === "quote" && SL.length ? `<button class="btn sm ghost" id="slSplit" title="${esc(tl("Dlhý úryvok rozdelí na viac snímok s rovnakým vzhľadom"))}">${esc(tl("Rozdeliť úryvok"))}</button>` : ""}
+    ${SL.length > 1 ? `<button class="btn sm ghost danger" id="slDel">${esc(tl("Zmazať snímku"))}</button><span class="hint">${esc(tl("Uložiť PNG uloží všetky snímky."))}</span>` : ""}</div>`;
+  if (SL.length > 1) pThumbsIn(sb, SL.map((D, i) => [`[data-sl="${i}"] img`, c, D, "sl" + i + ":" + JSON.stringify(D).length + ":" + c.style + c.fmt + (c.accent || "")]));
+  $$("[data-sl]", sb).forEach(b => b.onclick = () => { c.si = +b.dataset.sl; PED.sel = null; k.svRaw(); k.again(); });
+  const deck = () => { c.decks = c.decks || {}; return (c.decks[c.type] = c.decks[c.type] || []); };
+  $("#slAdd", sb).onclick = async () => { let D = designOf(c); if (!D) { await k.paint(); D = designOf(c); } if (!D) return; deck().splice(si, 0, pReid(D)); c.si = si + 1; PED.sel = null; pTouch(); go(); };
+  $("#slDel", sb)?.addEventListener("click", () => { if (si === 0) { const L = deck(); c.designs[c.type] = L.shift(); } else deck().splice(si - 1, 1); if (!deck().length) delete c.decks[c.type]; c.si = Math.max(0, si - 1); PED.sel = null; pTouch(); go(); });
+  $("#slSplit", sb)?.addEventListener("click", () => {
+    const D0 = c.designs[c.type], m0 = D0 && D0.layers.find(l => l.role === "main"); if (!m0) return;
+    const txt = [pTokens(m0.text), ...deck().map(D => (D.layers.find(l => l.role === "main") || {}).text || "")].join(" ").replace(/\s+/g, " ").trim();
+    const sent = txt.match(/[^.!?…]+[.!?…]+["“”»]*\s*|[^.!?…]+$/g) || [txt], parts = []; let cur = "";
+    sent.forEach(s => { if (cur && (cur + s).length > 300) { parts.push(cur.trim()); cur = ""; } cur += s; }); if (cur.trim()) parts.push(cur.trim());
+    if (parts.length < 2) { toast(tl("Úryvok je krátky – zmestí sa na jednu snímku.")); return; }
+    const make = (t, i) => { const n = i ? pReid(D0) : D0, m = n.layers.find(l => l.role === "main"); m.text = t; if (i) n.layers = n.layers.filter(l => !(l.t === "text" && l.text === "“")); let pg = n.layers.find(l => l.role === "page"); if (!pg) { pg = { id: pid(), t: "text", role: "page", x: .92, y: .04, w: .2, align: "right", font: "head", size: 28, col: "sub", lh: 1.2, ls: 2 }; n.layers.push(pg); } pg.text = (i + 1) + " / " + parts.length; return n; };
+    const all = parts.map(make); c.designs[c.type] = all[0]; c.decks = c.decks || {}; c.decks[c.type] = all.slice(1); c.si = 0; PED.sel = null; pTouch(); go();
+    toast(tl("Úryvok rozdelený na {x} snímky.", parts.length));
+  });
+  /* save: every slide; marks the draft finished */
+  const done = () => { const dd = curDraft(); if (dd && dd.st === "draft") { dd.st = "done"; saveProject(); drawHist(); const s = $("#phSt", top); if (s) s.value = "done"; } };
+  const blobD = async (D, layer) => { const cv = await renderDesign(Object.assign({}, c, { layer }), { D }); return await new Promise(r => cv.toBlob(r, "image/png")); };
+  const saveAll = async (layer, suf) => {
+    const L = pSlides(c); if (L.length < 2) { await saveFile(k.fname(suf), await blobD(designOf(c), layer), "image/png"); return; }
+    const files = []; for (let i = 0; i < L.length; i++) files.push({ name: k.fname((suf || "") + "-" + (i + 1)), blob: await blobD(L[i], layer) });
+    if (window.AndroidFS || (typeof Sync !== "undefined" && Sync.state === "ok")) { for (const f of files) await saveFile(f.name, f.blob, "image/png"); toast(tl("Uložené snímky: {x}", files.length)); }
+    else { const data = await Promise.all(files.map(async f => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) }))); await saveFile(k.fname(suf).replace(/\.png$/, "") + "-karusel.zip", new Blob([zipStore(data)], { type: "application/zip" }), "application/zip"); }
+  };
+  $("#pSave", main).onclick = async () => { await saveAll("all"); k.markUsed(); done(); };
+  $("#pBg", main).onclick = () => saveAll("bg", "-pozadie");
+  $("#pTx", main).onclick = () => saveAll("text", "-text");
+  const cp = $("#pCopyImg", main), cp0 = cp.onclick; cp.onclick = async ev => { await cp0(ev); done(); };
+  /* --- history --- */
+  const hb = $("#pHist", main);
+  const drawHist = () => {
+    if (!hb.isConnected) return;
+    const all = pDrafts(), L = all.filter(x => PED.hf === "all" || (PED.hf === "plan" ? !!x.date && x.st !== "posted" : x.st === PED.hf)).sort((a, b) => PED.hf === "plan" ? (a.date < b.date ? -1 : 1) : b.upd - a.upd);
+    const nm = x => x.name || pAutoName(x), ty = x => tl((PTYPES.find(t => t[0] === x.card.type) || [0, ""])[1]);
+    let body;
+    if (PED.hv === "cal") {
+      const now = new Date(), M = PED.calM || [now.getFullYear(), now.getMonth()], first = new Date(M[0], M[1], 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+      const iso = x => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+      const days = Array.from({ length: 42 }, (_, i) => { const x = new Date(start); x.setDate(start.getDate() + i); return x; });
+      const wd = bookLang() === "en" ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"];
+      body = `<div class="ptop" style="margin-bottom:5px"><button class="btn sm ghost" id="pcPrev">‹</button><b style="flex:1;text-align:center">${esc(first.toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { month: "long", year: "numeric" }))}</b><button class="btn sm ghost" id="pcNext">›</button></div>
+        <div class="pcal">${wd.map(w => `<span class="h">${w}</span>`).join("")}${days.map(x => { const k2 = iso(x), its = all.filter(y => y.date === k2); return `<div class="d${x.getMonth() !== M[1] ? " out" : ""}${k2 === td ? " tod" : ""}"><span class="dn">${x.getDate()}</span>${its.map(y => `<img data-hopen="${y.id}" data-hth="${y.id}" title="${esc(nm(y))}" alt="">`).join("")}</div>`; }).join("")}</div>
+        <p class="hint" style="margin:6px 0 0">${esc(tl("Dátum zverejnenia nastavíš nad obrázkom pri koncepte."))}</p>`;
+    } else body = `<div class="phl">${L.map(x => `<div class="ph1${d && d.id === x.id ? " on" : ""}" data-hopen="${x.id}"><img class="th" data-hth="${x.id}" alt=""><div class="tx"><span class="n no-tr">${esc(nm(x))}</span><span class="m">${esc(ty(x))} · ${esc(relTime(x.upd))}${x.date ? " · " + esc(tl("zverejniť {x}", fmtDay(x.date))) : ""}${pSlides(x.card).length > 1 ? " · " + esc(tl("{x} snímok", pSlides(x.card).length)) : ""}</span><span><span class="pst-b ${x.st}">${esc(tl(PST[x.st] || x.st))}</span></span></div><button data-hdup title="${esc(tl("Duplikovať"))}">⧉</button><button data-hdel title="${esc(tl("Zmazať"))}">×</button></div>`).join("") || `<p class="hint" style="margin:0">${esc(all.length ? tl("Nič v tomto filtri.") : tl("Zatiaľ žiadne. Každý obrázok, ktorý upravíš, sa tu uloží – môžeš sa k nemu vrátiť."))}</p>`}</div>`;
+    hb.innerHTML = `<h3>${esc(tl("Rozpracované obrázky"))} <span class="mono" style="letter-spacing:0">${all.length || ""}</span><span class="spacer"></span><span class="segs small"><button class="seg${PED.hv === "list" ? " on" : ""}" data-hv="list">${esc(tl("Zoznam"))}</button><button class="seg${PED.hv === "cal" ? " on" : ""}" data-hv="cal">${esc(tl("Kalendár"))}</button></span></h3>
+      ${PED.hv === "list" ? `<div class="pfilt" style="margin-bottom:6px">${[["all", "Všetko"], ["draft", "Rozpracované"], ["done", "Hotové"], ["posted", "Zverejnené"], ["plan", "Naplánované"]].map(([v, n]) => `<button class="ncat${PED.hf === v ? " on" : ""}" data-hf="${v}">${esc(tl(n))}</button>`).join("")}</div>` : ""}${body}`;
+    $$("[data-hv]", hb).forEach(b => b.onclick = () => { PED.hv = b.dataset.hv; drawHist(); });
+    $$("[data-hf]", hb).forEach(b => b.onclick = () => { PED.hf = b.dataset.hf; drawHist(); });
+    $("#pcPrev", hb)?.addEventListener("click", () => { const M = PED.calM || [new Date().getFullYear(), new Date().getMonth()], x = new Date(M[0], M[1] - 1, 1); PED.calM = [x.getFullYear(), x.getMonth()]; drawHist(); });
+    $("#pcNext", hb)?.addEventListener("click", () => { const M = PED.calM || [new Date().getFullYear(), new Date().getMonth()], x = new Date(M[0], M[1] + 1, 1); PED.calM = [x.getFullYear(), x.getMonth()]; drawHist(); });
+    $$("[data-hopen]", hb).forEach(r => r.onclick = ev => {
+      if (ev.target.closest("button")) return; const x = pDrafts().find(y => y.id === r.dataset.hopen); if (!x) return;
+      p.cur = x.id; delete p.card; PED.sel = null; k.svRaw(); k.again(); main.querySelector(".pgen")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    $$(".ph1", hb).forEach(r => {
+      const x = pDrafts().find(y => y.id === r.dataset.hopen); if (!x) return;
+      $("[data-hdup]", r).onclick = () => { const n = { id: uid("pd"), at: Date.now(), upd: Date.now(), st: "draft", card: clone(x.card) }; if (x.name) n.name = x.name + " " + tl("(kópia)"); p.drafts.splice(p.drafts.indexOf(x), 0, n); p.cur = n.id; saveProject(); k.again(); };
+      $("[data-hdel]", r).onclick = () => { p.drafts = p.drafts.filter(y => y !== x); if (!p.drafts.length) delete p.drafts; if (p.cur === x.id) { delete p.cur; PED.for = null; } saveProject(); if (d && d.id === x.id) k.again(); else drawHist(); toast(tl("Koncept zmazaný.")); };
+    });
+    pThumbsIn(hb, pDrafts().filter(x => hb.querySelector(`[data-hth="${x.id}"]`)).map(x => [`[data-hth="${x.id}"]`, x.card, null, x.id + ":" + x.upd]));
+  };
+  drawHist();
+}
+const fmtDay = s => { try { return new Date(s + "T12:00").toLocaleDateString(bookLang() === "en" ? "en-GB" : "sk-SK", { day: "numeric", month: "numeric" }); } catch { return s; } };
+</script>

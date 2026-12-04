@@ -1,0 +1,122 @@
+<style>
+/* ---- 1.50: text that ended up twice in a scene (e.g. after pasting a corrected version from an AI chat) ---- */
+.dupbar{display:flex;flex-direction:column;gap:6px;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--paper));border-radius:9px;padding:9px 12px;margin:0 0 14px;font:13px/1.45 var(--f-ui);color:var(--ink)}
+.dupbar b{font-weight:650}
+.dupbar .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dupbar .q{font-size:12px;color:var(--ink-2);font-style:italic}
+#ed .dupA{background:color-mix(in srgb,#2E8BFF 14%,transparent);box-shadow:-6px 0 0 color-mix(in srgb,#2E8BFF 55%,transparent);border-radius:3px}
+#ed .dupB{background:color-mix(in srgb,var(--warn) 18%,transparent);box-shadow:-6px 0 0 var(--warn);border-radius:3px}
+</style>
+<script>
+/* ---------- pasting: hidden parts of a copied web page (e.g. a chat answer) never come along ---------- */
+const _sanitizeHtmlDup = sanitizeHtml;
+sanitizeHtml = function (html) {
+  try {
+    const d = new DOMParser().parseFromString(html, "text/html");
+    d.querySelectorAll("template,noscript,script,style,button,svg,math annotation,[hidden],[aria-hidden=true],.sr-only,.visually-hidden,.cdk-visually-hidden").forEach(x => x.remove());
+    d.querySelectorAll("[style]").forEach(x => { const s = (x.getAttribute("style") || "").replace(/\s+/g, ""); if (/display:none|visibility:hidden|font-size:0|opacity:0[;}]?/i.test(s)) x.remove(); });
+    html = d.body ? d.body.innerHTML : html;
+  } catch (e) { console.warn("paste clean", e); }
+  return _sanitizeHtmlDup(html);
+};
+/* ---------- pasting several paragraphs never glues the first one onto the paragraph with the cursor ---------- */
+function pasteBlocks(ed, clean) {
+  const tmp = document.createElement("div"); tmp.innerHTML = clean;
+  const blocks = [...tmp.children];
+  if (blocks.length <= 1) { document.execCommand("insertHTML", false, blocks.length ? blocks[0].innerHTML : clean); return; }
+  const sel = getSelection(); if (!sel.rangeCount) { document.execCommand("insertHTML", false, clean); return; }
+  if (!sel.isCollapsed) document.execCommand("delete");
+  const blockOf = node => { while (node && node.parentNode !== ed) node = node.parentNode; return node && node.nodeType === 1 ? node : null; };
+  let r = sel.getRangeAt(0), b = blockOf(r.startContainer);
+  /* cursor between paragraphs (on the editor itself): put it at the end of the paragraph before */
+  if (!b && r.startContainer === ed) { const before = ed.children[r.startOffset - 1] || ed.firstElementChild; if (before) { const rr = document.createRange(); rr.selectNodeContents(before); rr.collapse(r.startOffset > 0); sel.removeAllRanges(); sel.addRange(rr); r = rr; b = before; } }
+  if (b && b.textContent.trim()) {
+    const pre = document.createRange(); pre.selectNodeContents(b); pre.setEnd(r.startContainer, r.startOffset);
+    const atStart = !pre.toString().trim(), post = document.createRange(); post.selectNodeContents(b); post.setStart(r.startContainer, r.startOffset);
+    const atEnd = !post.toString().trim();
+    document.execCommand("insertParagraph");
+    /* in the middle: the paragraph is split, and an empty one goes between the halves for the pasted text */
+    if (!atStart && !atEnd) document.execCommand("insertParagraph");
+    if (!atEnd) { const prev = blockOf(getSelection().getRangeAt(0).startContainer)?.previousElementSibling; if (prev) { const rr = document.createRange(); rr.selectNodeContents(prev); rr.collapse(true); sel.removeAllRanges(); sel.addRange(rr); } }
+  }
+  document.execCommand("insertHTML", false, clean);
+  /* an empty paragraph left over right after the pasted text */
+  const cur = sel.rangeCount && blockOf(sel.getRangeAt(0).startContainer), nx = cur && cur.nextElementSibling;
+  if (cur && !cur.textContent.trim() && cur.previousElementSibling && nx) cur.remove();
+  /* the second half of a split paragraph must not start with a hard space */
+  [cur, nx].forEach(x => { const w = x && x.isConnected && document.createTreeWalker(x, NodeFilter.SHOW_TEXT).nextNode(); if (w && /^\u00a0/.test(w.data) && x !== cur) w.data = w.data.replace(/^\u00a0+/, ""); });
+}
+document.addEventListener("paste", ev => {
+  const ed = $("#ed"); if (!ed || !ed.contains(ev.target)) return;
+  const cd = ev.clipboardData; if (!cd) return;
+  const html = cd.getData("text/html"), txt = cd.getData("text/plain");
+  if (!html && !txt.trim()) return;               /* only a picture → the picture handler takes it */
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const clean = html ? sanitizeHtml(html) : txt.split(/\r?\n\s*\r?\n|\r?\n/).filter(x => x.trim()).map(p => "<p>" + esc(p.trim()) + "</p>").join("");
+  if (!clean) return;
+  dupBeforePaste(txt || htmlToText(clean));
+  pasteBlocks(ed, clean);
+  ed.dispatchEvent(new Event("input", { bubbles: true }));
+}, true);
+/* ---------- a version of the scene is kept before a big paste (at most every 5 minutes) ---------- */
+const DUPSNAP = {};
+function dupBeforePaste(t) {
+  if (!S.sel || (t || "").length < 300) return;
+  const sid = S.sel; setTimeout(() => dupCheck(true), 900);
+  if (Date.now() - (DUPSNAP[sid] || 0) < 5 * 60e3) return; DUPSNAP[sid] = Date.now();
+  try { flushEditor(); SNAP.add(sid, tl("pred vložením textu"), true); } catch (e) { console.warn(e); }
+}
+/* ---------- finding a run of paragraphs that is in the scene twice (also when one copy was slightly corrected) ---------- */
+const dupWords = s => new Set(norm(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3));
+function dupSim(a, b) {
+  if (a.n < 6 || b.n < 6) return a.t && a.t === b.t ? 1 : 0;
+  let i = 0; for (const w of a.w) if (b.w.has(w)) i++;
+  return i / (a.w.size + b.w.size - i || 1);
+}
+function dupFind(blocks) {
+  const P = blocks.map(el => { const t = norm(el.textContent.replace(/\s+/g, " ").trim()); const w = dupWords(t); return { el, t, w, n: t.split(" ").filter(Boolean).length }; });
+  let best = null;
+  for (let i = 0; i < P.length; i++) {
+    if (!P[i].t) continue;
+    for (let j = i + 1; j < P.length; j++) {
+      if (dupSim(P[i], P[j]) < .6) continue;
+      let k = 1; while (i + k < j && j + k < P.length && (dupSim(P[i + k], P[j + k]) >= .5 || (!P[i + k].t && !P[j + k].t))) k++;
+      const chars = P.slice(i, i + k).reduce((a, p) => a + p.t.length, 0);
+      if ((k >= 3 || chars >= 450) && (!best || chars > best.chars)) best = { i, j, k, chars, sim: P.slice(i, i + k).reduce((a, p, x) => a + dupSim(p, P[j + x]), 0) / k };
+    }
+  }
+  return best && Object.assign(best, { A: blocks.slice(best.i, best.i + best.k), B: blocks.slice(best.j, best.j + best.k) });
+}
+const dupIgnoreKey = (sid, r) => "kronikar:dupok:" + sid + ":" + hash(r.A.map(x => x.textContent).join("|")).slice(0, 12);
+function dupCheck(fresh) {
+  const ed = $("#ed"); if (!ed || !S.sel || S.mode !== "write") return;
+  const old = $("#dupBar"); if (old) old.remove(); $$(".dupA,.dupB", ed).forEach(x => x.classList.remove("dupA", "dupB"));
+  const blocks = [...ed.children].filter(x => /^(P|BLOCKQUOTE|H\d|DIV)$/.test(x.tagName) && !x.classList.contains("kimgp"));
+  if (blocks.length < 4) return;
+  const r = dupFind(blocks); if (!r) return;
+  try { if (localStorage.getItem(dupIgnoreKey(S.sel, r))) return; } catch { }
+  const sid = S.sel, cut = el => { const t = el.textContent.replace(/\s+/g, " ").trim(); return t.length > 70 ? t.slice(0, 68) + "…" : t; };
+  const bar = document.createElement("div"); bar.className = "dupbar"; bar.id = "dupBar";
+  bar.innerHTML = `<span>⚠ <b>${esc(tl("Časť textu je v scéne dvakrát"))}</b> – ${esc(tl("odseky {x}–{x} sa opakujú v odsekoch {x}–{x} (zhoda {x} %).", r.i + 1, r.i + r.k, r.j + 1, r.j + r.k, Math.round(r.sim * 100)))}${fresh ? " " + esc(tl("Stalo sa to pri vložení textu – pred ním sa uložila verzia scény.")) : ""}</span>
+    <span class="q no-tr"><span style="color:#2E8BFF">1.</span> „${esc(cut(r.A[0]))}“ &nbsp; <span style="color:var(--warn)">2.</span> „${esc(cut(r.B[0]))}“</span>
+    <div class="row"><button class="btn sm" data-dup="show">${esc(tl("Ukázať"))}</button><button class="btn sm" data-dup="dropB">${esc(tl("Zmazať 2. výskyt"))}</button><button class="btn sm" data-dup="dropA">${esc(tl("Zmazať 1. výskyt"))}</button><span class="spacer" style="flex:1"></span><button class="btn sm ghost" data-dup="ok">${esc(tl("Nie je to chyba"))}</button></div>`;
+  ed.before(bar);
+  const mark = on => { r.A.forEach(x => x.classList.toggle("dupA", on)); r.B.forEach(x => x.classList.toggle("dupB", on)); };
+  $("[data-dup=show]", bar).onclick = () => { mark(true); r.B[0].scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => mark(false), 6000); };
+  const drop = async L => {
+    flushEditor(); try { await SNAP.add(sid, tl("pred odstránením opakovania"), true); } catch { }
+    if (S.sel !== sid || !L[0].isConnected) return;
+    L.forEach(x => x.remove()); ed.dispatchEvent(new Event("input", { bubbles: true })); bar.remove();
+    toast(tl("Opakovanie odstránené ({x} odsekov). Predchádzajúci stav je vo Verziách scény.", L.length)); setTimeout(() => dupCheck(), 600);
+  };
+  $("[data-dup=dropB]", bar).onclick = () => drop(r.B); $("[data-dup=dropA]", bar).onclick = () => drop(r.A);
+  $("[data-dup=ok]", bar).onclick = () => { try { localStorage.setItem(dupIgnoreKey(sid, r), "1"); } catch { } bar.remove(); };
+}
+const _renderCenterDup = renderCenter;
+renderCenter = function () {
+  _renderCenterDup.apply(this, arguments);
+  const ed = $("#ed"); if (!ed) return;
+  setTimeout(() => dupCheck(), 300);
+  ed.addEventListener("input", debounce(() => dupCheck(), 1500));
+};
+</script>

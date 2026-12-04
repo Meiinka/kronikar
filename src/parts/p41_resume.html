@@ -1,0 +1,70 @@
+<script>
+/* ================= 1.53: open where you stopped writing (this device remembers book, section, scene, cursor and scroll) ================= */
+const RES = {
+  on() { try { return localStorage.getItem("kronikar:resumeOn") !== "0"; } catch { return true; } },
+  get() { try { return JSON.parse(localStorage.getItem("kronikar:resume") || "{}") || {}; } catch { return {}; } },
+  put(o) { try { localStorage.setItem("kronikar:resume", JSON.stringify(o)); } catch { } },
+  tried: false, restoring: false,
+};
+/* where the cursor is: paragraph number and character inside it */
+function resCaret() {
+  const ed = $("#ed"), s = getSelection(); if (!ed || !s || !s.rangeCount || !ed.contains(s.anchorNode)) return null;
+  let b = s.anchorNode; while (b && b.parentNode !== ed) b = b.parentNode; if (!b) return null;
+  const para = [...ed.children].indexOf(b); if (para < 0) return null;
+  const r = document.createRange(); r.selectNodeContents(b); try { r.setEnd(s.anchorNode, s.anchorOffset); } catch { return { para, off: 0 }; }
+  return { para, off: r.toString().length };
+}
+function resSave() {
+  if (RES.restoring) return;
+  if (!S.p || S.view !== "project") { if (S.view === "home") RES.put({ pid: null, at: Date.now() }); return; }
+  const old = RES.get(), sc = $(".edscroll"), c = S.mode === "write" ? resCaret() : null;
+  const o = { pid: S.p.id, mode: S.mode, sel: S.sel, ent: S.ent || null, at: Date.now() };
+  if (S.mode === "write") { o.top = sc ? sc.scrollTop : 0; if (c) Object.assign(o, c); else if (old.pid === o.pid && old.sel === o.sel) { o.para = old.para; o.off = old.off; } }
+  RES.put(o);
+}
+const resSaveSoon = debounce(resSave, 600);
+document.addEventListener("selectionchange", () => { if (S.mode === "write" && $("#ed")) resSaveSoon(); });
+document.addEventListener("scroll", ev => { if (ev.target && ev.target.classList && ev.target.classList.contains("edscroll")) resSaveSoon(); }, true);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") resSave(); });
+window.addEventListener("pagehide", resSave);
+["setMode", "select", "render"].forEach(fn => { const o = window[fn]; if (typeof o !== "function") return; const w = function (...a) { const r = o.apply(this, a); try { resSaveSoon(); } catch { } return r; }; Object.assign(w, o); window[fn] = w; });
+/* put the cursor back and scroll to it */
+function resCursor(st) {
+  const ed = $("#ed"); if (!ed) return;
+  const sc = $(".edscroll"); if (sc && st.top != null) sc.scrollTop = st.top;
+  const b = ed.children[Math.min(st.para ?? 0, ed.children.length - 1)]; if (!b || st.para == null) return;
+  let left = st.off || 0, node = null, pos = 0; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const t = w.currentNode; if (left <= t.data.length) { node = t; pos = left; break; } left -= t.data.length; }
+  const r = document.createRange(); if (node) r.setStart(node, pos); else { r.selectNodeContents(b); r.collapse(false); }
+  r.collapse(true); ed.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const rect = r.getBoundingClientRect(), box = sc && sc.getBoundingClientRect();
+  if (sc && box && (rect.top < box.top + 40 || rect.bottom > box.bottom - 40)) sc.scrollTop += rect.top - box.top - box.height / 3;
+}
+async function resRestore() {
+  if (RES.tried) return; RES.tried = true;
+  if (!RES.on() || S.view !== "home") return;
+  let skip = false; try { skip = sessionStorage.getItem("kronikar:resumed") === "1"; sessionStorage.setItem("kronikar:resumed", "1"); } catch { }
+  if (skip) return;                                   /* reload in the same window: keep the home screen the user went to */
+  const st = RES.get(); if (!st.pid || !S.projects.some(p => p.id === st.pid)) return;
+  RES.restoring = true;
+  try {
+    await openProject(st.pid, st.sel && st.sel);
+    if (S.p && st.sel && !findNode(st.sel)) { S.sel = (allTexts()[0] || {}).id || null; render(); }
+    if (st.mode && st.mode !== "write") { if (st.mode === "world" && st.ent && S.ents[st.ent]) { S.ent = st.ent; S.worldPane = "detail"; } setMode(st.mode); }
+    else setTimeout(() => { try { resCursor(st); } catch (e) { console.warn(e); } }, 120);
+  } catch (e) { console.warn("resume", e); }
+  setTimeout(() => { RES.restoring = false; }, 800);
+}
+/* after start-up (the home screen is drawn first, then the book opens where it was) */
+(function wait() { if (typeof BOOT !== "undefined" && BOOT.done) { resRestore(); return; } setTimeout(wait, 60); })();
+/* setting in Project */
+const _renderStatsRes = renderStats;
+renderStats = function (main) {
+  _renderStatsRes(main);
+  const card = $(".export-in > .card", main); if (!card || $("#sResume", card)) return;
+  const l = document.createElement("label"); l.className = "chk"; l.style.marginTop = "6px";
+  l.innerHTML = `<input type="checkbox" id="sResume"${RES.on() ? " checked" : ""}> ${esc(tl("Pri spustení otvoriť knihu tam, kde som skončila (kapitola, kurzor)"))}`;
+  const anchor = $("#sLang", card)?.closest(".field"); if (anchor) anchor.after(l); else card.appendChild(l);
+  $("#sResume", l).onchange = ev => { try { localStorage.setItem("kronikar:resumeOn", ev.target.checked ? "1" : "0"); } catch { } };
+};
+</script>

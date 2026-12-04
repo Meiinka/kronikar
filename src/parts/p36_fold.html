@@ -1,0 +1,154 @@
+<style>
+/* ---- 1.46: sections you can fold (World cards, inspector) and arrange (inspector) ---- */
+#insp .isecw{display:flex;flex-direction:column;gap:6px}
+#insp .isecw:has(> .insp-sec:empty){display:none}
+#insp .isecw.isec-off{display:none}
+#insp .isecw > .insp-sec{border-top:0;padding-top:0}
+#insp .insp-sec+.isecw,#insp .isecw+.isecw,#insp .isecw+.insp-sec{border-top:1px solid var(--line-2);padding-top:10px}
+#insp .isec-bar{display:flex;align-items:center;gap:4px;height:14px;margin-bottom:-4px}
+#insp .isec-bar button{border:0;background:none;padding:0 3px;color:var(--ink-3);cursor:pointer;font-size:12px;line-height:1;opacity:.35;transition:opacity .15s}
+#insp .isecw:hover .isec-bar button,#insp .isec-bar button:focus-visible{opacity:1}
+@media (hover:none){#insp .isec-bar button{opacity:.7}}
+#insp .isec-grip{cursor:grab;letter-spacing:-2px;touch-action:none;user-select:none}
+#insp .isec-t{display:none;flex:1;text-align:left;font:600 11px var(--f-ui)!important;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2)!important;opacity:1!important}
+#insp .isec-fold{margin-left:auto;transition:transform .15s}
+#insp .isecw.folded > .insp-sec{display:none}
+#insp .isecw.folded .isec-bar{height:auto;margin:0}
+#insp .isecw.folded .isec-t{display:block}
+#insp .isecw.folded .isec-fold{transform:rotate(-90deg)}
+#insp .isecw.dragging{opacity:.5;outline:2px dashed var(--accent);outline-offset:3px;border-radius:6px}
+#insp .isec-arr{border-top:1px solid var(--line-2);padding-top:10px;display:flex;gap:6px;flex-wrap:wrap}
+/* World: click a card's heading to fold it */
+#world .card[data-card] > h3{cursor:pointer;user-select:none}
+#world .card[data-card] > h3{display:flex;align-items:center;gap:6px}
+#world .wfold{order:99;margin-left:auto;border:0;background:none;color:var(--ink-3);width:26px;height:24px;border-radius:5px;display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+#world .wfold:hover{background:var(--accent-soft);color:var(--accent)}
+#world .wfold svg{width:15px;height:15px;transition:transform .15s}
+#world .card.folded .wfold svg{transform:rotate(180deg)}
+#world .card[data-card].folded > :not(h3){display:none!important}
+#world .card[data-card].folded > h3{margin-bottom:0}
+</style>
+<script>
+/* folded = this device only (localStorage); order and hidden sections of the inspector = the book (S.p.inspOrder[type] = {order, hidden}) */
+const FOLD = {
+  get() { try { return JSON.parse(localStorage.getItem("kronikar:fold") || "{}") || {}; } catch { return {}; } },
+  has(g, k) { return !!((this.get()[g] || {})[k]); },
+  set(g, k, v) { const o = this.get(); o[g] = o[g] || {}; if (v) o[g][k] = 1; else delete o[g][k]; try { localStorage.setItem("kronikar:fold", JSON.stringify(o)); } catch { } },
+};
+const ISEC_NAMES = { synopsa: "Synopsa", karta: "Karta scény", stav: "Stav", postavy: "Rozprávač, miesto a postavy", zmienky: "Spomína sa v texte", cas: "Čas deja", ciel: "Cieľ slov", obrazky: "Obrázky",
+  poznamky: "Poznámky", pohlad: "Pohľad postáv", beat: "Dejová kostra", nitky: "Nitky deja", tajomstva: "Kto čo vie", verzie: "Verzie scény", lepiky: "Lepiace poznámky", odkazy: "Odkazy", konzult: "Konzultácia", umiestnenie: "Export a umiestnenie" };
+const ISEC_IDS = { iCard: "karta", iMent: "zmienky", iTime: "cas", iPics: "obrazky", iBeat: "beat", iThreads: "nitky", iSecrets: "tajomstva", iSnaps: "verzie", iSticky: "lepiky", iConsult: "konzult" };
+function isecKey(sec) {
+  if (sec.id && ISEC_IDS[sec.id]) return ISEC_IDS[sec.id];
+  const q = s => sec.querySelector(s);
+  if (q("#iSyn")) return "synopsa"; if (q(".status-pick")) return "stav"; if (q("#iPov")) return "postavy"; if (q("#iTarget")) return "ciel"; if (q("#iNotes")) return "poznamky";
+  if (q("#iAddPov")) return "pohlad"; if (sec.hasAttribute("data-refcount")) return "odkazy"; if (q("#iInc")) return "umiestnenie";
+  return null;
+}
+const inspType = n => n.type === "text" ? "scene" : n.kind === "part" ? "part" : "chapter";
+function isecTitle(sec, k) {
+  const l = sec.querySelector(".lbl, .field > span, h3, h4"); let t = l ? l.textContent.replace(/\s+/g, " ").trim() : "";
+  t = t.replace(/\s*\d+[×x]?$/, "").slice(0, 40); return t || tl(ISEC_NAMES[k] || k);
+}
+function enhanceInspector() {
+  const el = $("#insp"); if (!el || !S.sel) return; const f = findNode(S.sel); if (!f) return;
+  const ty = inspType(f.n), conf = (S.p.inspOrder || {})[ty] || {}, hidden = new Set(conf.hidden || []);
+  const secs = [...el.children].filter(x => x.classList.contains("insp-sec")); if (secs.length < 3) return;
+  const head = secs[0], W = [];
+  secs.slice(1).forEach(sec => {
+    const k = isecKey(sec); if (!k) return;
+    const w = document.createElement("div"); w.className = "isecw"; w.dataset.k = k;
+    w.innerHTML = `<div class="isec-bar"><button class="isec-grip" title="${esc(tl("Potiahni a presuň"))}" aria-label="${esc(tl("Presunúť sekciu"))}">⋮⋮</button><button class="isec-t no-tr"></button><button class="isec-fold" title="${esc(tl("Zbaliť / rozbaliť"))}" aria-label="${esc(tl("Zbaliť / rozbaliť"))}">▾</button></div>`;
+    $(".isec-t", w).textContent = isecTitle(sec, k);
+    sec.before(w); w.appendChild(sec); W.push(w);
+    w.classList.toggle("folded", FOLD.has("i", ty + ":" + k)); w.classList.toggle("isec-off", hidden.has(k));
+    const tog = () => { const on = !w.classList.contains("folded"); w.classList.toggle("folded", on); FOLD.set("i", ty + ":" + k, on); };
+    $(".isec-fold", w).onclick = tog; $(".isec-t", w).onclick = tog;
+  });
+  if (!W.length) return;
+  /* the book's own order */
+  if (conf.order && conf.order.length) {
+    const by = Object.fromEntries(W.map(w => [w.dataset.k, w])), ord = [...conf.order.filter(k => by[k]), ...W.map(w => w.dataset.k).filter(k => !conf.order.includes(k))];
+    let at = head; ord.forEach(k => { at.after(by[k]); at = by[k]; });
+  }
+  /* arrange link above the delete button */
+  const last = [...el.children].filter(x => x.classList.contains("isecw")).pop();
+  const arr = document.createElement("div"); arr.className = "isec-arr";
+  const anyF = W.some(w => w.classList.contains("folded"));
+  arr.innerHTML = `<button class="btn sm ghost" id="isArr">⋮⋮ ${esc(tl("Poradie a skrytie sekcií"))}</button><button class="btn sm ghost" id="isFoldAll">${esc(tl(anyF ? "Rozbaliť všetko" : "Zbaliť všetko"))}</button>`;
+  last.after(arr);
+  $("#isArr", arr).onclick = () => openInspOrder(ty);
+  $("#isFoldAll", arr).onclick = () => { W.forEach(w => { w.classList.toggle("folded", !anyF); FOLD.set("i", ty + ":" + w.dataset.k, !anyF); }); enhanceInspector.refresh(); };
+  bindIsecDrag(el, ty);
+}
+enhanceInspector.refresh = () => renderInspector();
+/* drag a section by its ⋮⋮ (mouse or finger) */
+function bindIsecDrag(el, ty) {
+  $$(".isec-grip", el).forEach(g => g.onpointerdown = ev => {
+    const w = g.closest(".isecw"); if (!w) return; ev.preventDefault(); w.classList.add("dragging"); document.body.style.userSelect = "none";
+    let sc = el; while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; sc = sc || document.scrollingElement;
+    let lastY = ev.clientY;
+    const place = () => { const L = $$(".isecw:not(.isec-off)", el).filter(x => x !== w && x.offsetParent);
+      for (const o of L) { const r = o.getBoundingClientRect(); if (lastY > r.top && lastY < r.bottom) { if (lastY < r.top + r.height / 2) o.before(w); else o.after(w); break; } } };
+    /* near the top or bottom edge the panel scrolls by itself */
+    const tick = setInterval(() => { const rr = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect(); const d = lastY < rr.top + 40 ? -14 : lastY > rr.bottom - 40 ? 14 : 0; if (d) { sc.scrollTop += d; place(); } }, 30);
+    const move = e2 => { lastY = e2.clientY; place(); };
+    const up = () => { clearInterval(tick); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); w.classList.remove("dragging"); document.body.style.userSelect = "";
+      const order = $$(".isecw", el).map(x => x.dataset.k), prev = (S.p.inspOrder || {})[ty] || {};
+      if (JSON.stringify(order) !== JSON.stringify(prev.order || [])) { S.p.inspOrder = Object.assign({}, S.p.inspOrder, { [ty]: { order, hidden: prev.hidden || [] } }); saveProject(); } };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  });
+}
+const INSP_TYPES = { scene: "Scéna", chapter: "Kapitola", part: "Časť" };
+function openInspOrder(ty) {
+  const el = $("#insp"), present = $$(".isecw", el).map(w => ({ k: w.dataset.k, t: $(".isec-t", w).textContent }));
+  const conf = (S.p.inspOrder || {})[ty] || {}; let order = present.map(x => x.k); const hidden = new Set(conf.hidden || []), title = Object.fromEntries(present.map(x => [x.k, x.t]));
+  const m = modal(`<div class="rt-h"><h3>${esc(tl("Poradie sekcií"))} · ${esc(tl(INSP_TYPES[ty]))}</h3><button class="btn icon ghost" data-close aria-label="${esc(tl("Zavrieť"))}">×</button></div>
+    <p class="hint">${esc(tl("Platí pre všetky {x} v tejto knihe. Potiahni riadok alebo použi šípky; odškrtnutím sekciu skryješ. Zbaliť ju môžeš aj priamo v paneli šípkou ▾.", tl(ty === "scene" ? "scény" : ty === "part" ? "časti" : "kapitoly")))}</p><div class="co-list" id="ioList"></div>
+    <div class="btnrow"><button class="btn primary" id="ioSave">${esc(tl("Uložiť"))}</button><button class="btn ghost" id="ioReset">${esc(tl("Pôvodné poradie"))}</button><span class="spacer"></span><button class="btn" data-close>${esc(tl("Zrušiť"))}</button></div>`, "narrow");
+  const list = $("#ioList", m.el);
+  const draw = () => {
+    list.innerHTML = order.map((k, i) => `<div class="co-row${hidden.has(k) ? " off" : ""}" draggable="true" data-k="${k}"><span class="co-grip" aria-hidden="true">⋮⋮</span><label class="chk" style="flex:1"><input type="checkbox" data-iov${hidden.has(k) ? "" : " checked"}> <span class="no-tr">${esc(title[k] || tl(ISEC_NAMES[k] || k))}</span></label><button class="btn icon ghost" data-iu${i ? "" : " disabled"} aria-label="${esc(tl("Vyššie"))}">↑</button><button class="btn icon ghost" data-id${i < order.length - 1 ? "" : " disabled"} aria-label="${esc(tl("Nižšie"))}">↓</button></div>`).join("");
+    $$(".co-row", list).forEach(row => {
+      const k = row.dataset.k, i = order.indexOf(k);
+      $("[data-iov]", row).onchange = ev => { if (ev.target.checked) hidden.delete(k); else hidden.add(k); row.classList.toggle("off", !ev.target.checked); };
+      $("[data-iu]", row).onclick = () => { order.splice(i, 1); order.splice(i - 1, 0, k); draw(); };
+      $("[data-id]", row).onclick = () => { order.splice(i, 1); order.splice(i + 1, 0, k); draw(); };
+      row.ondragstart = ev => { ev.dataTransfer.setData("text/plain", k); row.classList.add("drag"); };
+      row.ondragend = () => row.classList.remove("drag");
+      row.ondragover = ev => { ev.preventDefault(); row.classList.add("over"); };
+      row.ondragleave = () => row.classList.remove("over");
+      row.ondrop = ev => { ev.preventDefault(); const from = ev.dataTransfer.getData("text/plain"); if (!from || from === k) return; order.splice(order.indexOf(from), 1); order.splice(order.indexOf(k), 0, from); draw(); };
+    });
+  };
+  draw();
+  $("#ioSave", m.el).onclick = () => { S.p.inspOrder = Object.assign({}, S.p.inspOrder, { [ty]: { order, hidden: [...hidden] } }); saveProject(); m.close(); renderInspector(); toast(tl("Poradie uložené.")); };
+  $("#ioReset", m.el).onclick = () => { const o = Object.assign({}, S.p.inspOrder); delete o[ty]; S.p.inspOrder = o; saveProject(); m.close(); renderInspector(); toast(tl("Obnovené pôvodné poradie.")); };
+}
+const _renderInspectorF = renderInspector;
+renderInspector = function () { _renderInspectorF(); try { enhanceInspector(); } catch (e) { console.warn("inspector sections", e); } };
+/* ---------- World: fold any card by its heading ---------- */
+const WFOLD_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7.5L8 4l3.5 3.5M4.5 11L8 7.5l3.5 3.5"/></svg>';
+/* a roll-up button on every section of the card (sections that redraw themselves get it back) */
+function wfoldButtons() {
+  $$("#world .card[data-card]").forEach(c => { const h = c.querySelector(":scope > h3"); if (!h) return;
+    c.classList.toggle("folded", FOLD.has("w", c.dataset.card));
+    if (!h.querySelector(":scope > .wfold")) { const b = document.createElement("button"); b.className = "wfold"; b.type = "button"; b.innerHTML = WFOLD_SVG; b.title = tl("Zrolovať / rozrolovať"); b.setAttribute("aria-label", tl("Zrolovať / rozrolovať")); h.appendChild(b); }
+    $(".wfold", h).setAttribute("aria-expanded", !c.classList.contains("folded")); });
+  const ord = $("#eOrder"); if (ord && !$("#eFoldAll")) {
+    const b = document.createElement("button"); b.className = "btn sm ghost"; b.id = "eFoldAll"; ord.before(b);
+    b.onclick = () => { const cs = $$("#world .card[data-card]").filter(c => c.querySelector(":scope > h3") && !c.classList.contains("cardoff")), v = !cs.every(c => c.classList.contains("folded")); cs.forEach(c => FOLD.set("w", c.dataset.card, v)); wfoldButtons(); };
+  }
+  const fa = $("#eFoldAll"); if (fa) { const cs = $$("#world .card[data-card]").filter(c => c.querySelector(":scope > h3") && !c.classList.contains("cardoff")), all = cs.length && cs.every(c => c.classList.contains("folded")); fa.innerHTML = WFOLD_SVG.replace("<svg", '<svg style="width:14px;height:14px' + (all ? ';transform:rotate(180deg)' : '') + '"') + `<span>${esc(tl(all ? "Rozrolovať všetky" : "Zrolovať všetky"))}</span>`; }
+}
+const applyWorldFolds = wfoldButtons;
+const _renderEDetailF = renderEDetail;
+renderEDetail = function () { _renderEDetailF(); wfoldButtons(); };
+let wfoldPend = false;
+new MutationObserver(() => { if (wfoldPend || S.mode !== "world") return; wfoldPend = true; requestAnimationFrame(() => { wfoldPend = false; if ($$("#world .card[data-card] > h3").some(h => !h.querySelector(":scope > .wfold"))) wfoldButtons(); }); }).observe(document.body, { childList: true, subtree: true });
+document.addEventListener("click", ev => {
+  const h = ev.target.closest && ev.target.closest("#world .card[data-card] > h3"); if (!h) return;
+  if (!ev.target.closest(".wfold") && ev.target.closest("button, a, input, select, textarea, label, [contenteditable=true]")) return;
+  const c = h.parentElement, on = !c.classList.contains("folded"); FOLD.set("w", c.dataset.card, on); wfoldButtons();
+});
+</script>

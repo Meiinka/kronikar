@@ -4,7 +4,7 @@ FORK = "https://f-droid.org/packages/com.github.catfriend1.syncthingfork/"
 INSTALL = {
  "title": "Inštalácia a synchronizácia",
  "subtitle": "Ako Kronikár nainštalovať na Windows, macOS a Android, kam ukladá projekty a ako ich mať rovnaké na všetkých zariadeniach.",
- "meta_left": "Kronikár 1.35.1", "meta_right": "Návod 1 / 2",
+ "meta_left": "Kronikár 1.53", "meta_right": "Návod 1 / 2",
  "toc_title": "Obsah", "hero": "home",
  "sections": [
   {"title": "Čo budeš potrebovať", "toc": "zariadenia, súbory, prehliadač", "blocks": [
@@ -137,7 +137,7 @@ INSTALL = {
 USAGE = {
  "title": "Ako písať v Kronikári",
  "subtitle": "Rukopis, svet, mapy, magické prúdy, vzťahy, čas, poznámky a export knihy – všetko, čo Kronikár vie, krok za krokom.",
- "meta_left": "Kronikár 1.35.1", "meta_right": "Návod 2 / 2",
+ "meta_left": "Kronikár 1.53", "meta_right": "Návod 2 / 2",
  "toc_title": "Obsah", "hero": "write",
  "sections": [
   {"title": "Prehľad", "toc": "sekcie, horná lišta, ukážka", "blocks": [
@@ -153,7 +153,7 @@ USAGE = {
    ]),
    ("h3", "Horná lišta"),
    ("table", ["Prvok", "Čo robí"], [
-     ["Dnes / Spolu", "denný a celkový cieľ slov s ukazovateľom"],
+     ["Dnes / Spolu", "dnes napísané slová (zmazanie ich neuberá) a celkový počet slov, každé s cieľom a ukazovateľom"],
      ["Lupa", "**Hľadať všade** – aj {{Ctrl+K}}"],
      ["Slnko / mesiac", "**Motív** – ťuknutím prepínaš Podľa systému → Svetlý → Tmavý; platí len pre toto zariadenie"],
      ["↻", "**Obnoviť** – uloží čakajúce zmeny, načíta zmeny z iných zariadení a prekreslí stránku"],
@@ -170,6 +170,10 @@ USAGE = {
    ("ul", [
      "Rukopis sa skladá z **častí**, **kapitol** a **scén**. Pridáš ich tlačidlami [[+ Scéna]], [[+ Kapitola]] a [[+ Časť]] dole vľavo alebo ikonami hore.",
      "Poradie meníš ťahaním alebo v inšpektore tlačidlami [[Vyššie]], [[Nižšie]] a [[Presunúť do…]].",
+     "**Vkladanie textu** (napr. opravy z AI chatu): viac odsekov sa vloží ako samostatné odseky – nikdy sa neprilepia k odseku, v ktorom je kurzor. Pred vložením dlhšieho textu sa sama uloží verzia scény.",
+     "**Text dvakrát:** ak je časť scény v nej dvakrát (napr. opravená aj pôvodná verzia), nad textom sa ukáže upozornenie – [[Ukázať]] oba výskyty farebne označí, [[Zmazať 2. výskyt]] / [[Zmazať 1. výskyt]] ten nechcený odstráni (predtým sa uloží verzia), [[Nie je to chyba]] ho skryje.",
+     "**Svet vedľa textu:** v bočnom paneli prepni na kartu [[Svet]]. Hore sú záznamy z tejto scény či kapitoly (postavy, miesta…), ostatné vyberieš zo zoznamu. Karta je hneď upraviteľná – označ text v rukopise a klikni na ⤓ pri poli, alebo ho pretiahni myšou do poľa. Kým je karta otvorená, okienko pri označenom texte ponúkne aj [[Do karty]] s výberom poľa (hodí sa na mobile).",
+     "**Sekcie inšpektora** (synopsa, postavy, poznámky, lepiace poznámky…) zbalíš šípkou ▾ vpravo nad sekciou; ostanú zbalené aj pri ďalšej scéne či kapitole. Za ⋮⋮ ich potiahneš na iné miesto; [[Poradie a skrytie sekcií]] dole v paneli ich zoradí alebo skryje – zvlášť pre scény, kapitoly a časti.",
      "Farebná bodka pri scéne je jej stav, číslo vpravo počet slov, číslo v béžovom rámčeku počet otvorených lepiacich poznámok.",
      "Scény vložené priamo do časti (nie do kapitoly) patria časti – nečíslujú sa ako kapitoly a v exporte sú hneď za názvom časti.",
      "Pole [[Hľadať v rukopise]] prehľadá názvy, synopsy aj text.",
@@ -179,6 +183,7 @@ USAGE = {
      ["[[B]] / [[I]]", "tučné / kurzíva ({{Ctrl+B}} / {{Ctrl+I}})"],
      ["[[Na stred]] / [[Citát]]", "centrovaný odsek / list alebo citát"],
      ["[[* * *]]", "oddeľovač scén"],
+     ["Obrázok", "vloží **obrázok alebo GIF priamo do textu** (aj pretiahnutím alebo {{Ctrl+V}}); dvojklik ho zväčší. Do exportu knihy sa obrázky z textu nedávajú."],
      ["[[Opakovania]]", "zvýrazní slová opakované blízko seba (20–150 slov), aj v iných tvaroch (bol / bola / boli)"],
      ["Reproduktor", "**čítanie nahlas** od kurzora so zvýraznenou vetou (na Androide hlasom telefónu)"],
      ["Stopky", "**písací šprint** 10–45 minút, voliteľne s cieľom slov; výsledky v sekcii Projekt"],
@@ -204,12 +209,14 @@ USAGE = {
      ["Rozprávač (POV)", "postava, z ktorej pohľadu scéna je"],
      ["Miesto deja", "miesto zo sveta"],
      ["Vystupujú / súvisí", "záznamy sveta, ktoré v scéne sú"],
+     ["Spomína sa v texte", "čo zo Sveta sa v texte scény spomína (podľa mena, tvarov mena a prezývok; postavy aj podľa časti mena, napr. Ilsa, Ilsou), zoskupené podľa kategórií s počtom; [[+]] pridá záznam do Vystupujú / súvisí; pri kapitole za všetky jej scény"],
      ["Čas deja", "kedy sa scéna deje, v kalendári tvojho sveta; ukáže ročné obdobie, sviatok a spln či nov"],
      ["Vek postáv v scéne", "koľko rokov majú prítomní; upozorní, ak sa ešte nenarodili alebo už nežijú"],
      ["Udalosti zo sveta", "vlastné udalosti záznamov priradené k tejto scéne"],
      ["Bod deja", "bod zo šablóny deja (napr. trojaktová štruktúra)"],
      ["Nitky deja", "čo sa tu nastoľuje a čo rieši"],
      ["Kto čo vie", "kto z prítomných už pozná ktoré tajomstvo"],
+     ["Obrázky", "nálada, miesto, inšpirácia – obrázky a GIFy k scéne aj ku kapitole; pridaj, pretiahni alebo vlož ({{Ctrl+V}}), klik ich zväčší"],
      ["Cieľ slov, poznámky, lepiace poznámky, odkazy", "pracovné veci k scéne"],
      ["Verzie scény", "[[Uložiť verziu]] pred prepisom, porovnať so súčasným textom, obnoviť"],
      ["Zahrnúť do exportu", "čo odškrtneš, v knihe nebude"],
@@ -250,7 +257,7 @@ USAGE = {
    ("fig", "world", "Svet: kategórie, zoznam a karta postavy."),
    ("h3", "Kategórie"),
    ("ul", [
-     "Vstavané: krajiny a miesta, **mapy**, postavy, rasy a národy, náboženstvá, **mytológia** (bohovia, zbožštení hrdinovia, svätci, duchovia, bytosti, svetový strom…), mágia, **magické prúdy**, rody a frakcie, artefakty, **slovník** (vymyslené slová s výslovnosťou a významom), dejiny a udalosti, poznámky.",
+     "Vstavané: krajiny a miesta, **mapy**, postavy, **rasy** (biológia, dĺžka života, schopnosti), **národy** (kmene, ríše, kultúra, jazyk – s odkazom na rasu), náboženstvá, **mytológia** (bohovia, zbožštení hrdinovia, svätci, duchovia, bytosti, svetový strom…), mágia, **magické prúdy**, rody a frakcie, artefakty, **slovník** (vymyslené slová s výslovnosťou a významom), dejiny a udalosti, poznámky.",
      "[[Nová kategória]] – vlastná kategória s názvom, farbou a poľami.",
    ]),
    ("h3", "Zoznam záznamov"),
@@ -277,6 +284,8 @@ USAGE = {
    ("ul", [
      "Kategória, **stav** (Bez stavu / Náčrt / Rozpracované / Hotové), kľúčové pole a výber kategórie.",
      "Fotka (ťuknutím pridáš alebo otvoríš), **meno** a **jednou vetou** kto alebo čo to je.",
+     "Dvojitá šípka vpravo v nadpise časti karty (Vlastnosti, Poznámky…) – alebo klik na nadpis – ju **zroluje** alebo rozroluje; [[Zrolovať všetky]] hore pri [[Usporiadať]] naraz. Zapamätá sa v tomto zariadení a platí pre všetky záznamy.",
+     "**Pripnúť:** ☆ v rohu záznamu v zozname (alebo pri názve v karte) ho pripne navrch – pripnuté sú vždy prvé a filter [[★ Pripnuté]] ukáže len ich. Ukážu sa aj v bočnom paneli Svet v rukopise.",
      "[[Usporiadať]] – poradie a skrytie častí karty pre celú kategóriu. [[Ukázať vo vzťahoch]] otvorí záznam v sieti vzťahov.",
    ]),
    ("h3", "Vlastnosti a polia"),
@@ -348,6 +357,7 @@ USAGE = {
    ("fig", "graph", "Sieť vzťahov."),
    ("ul", [
      "[[Sieť]] – celý svet naraz, veľkosť uzla podľa počtu prepojení. [[V čase]] s posuvníkom roka vybledne to, čo v danom roku neexistuje.",
+     "**Zamerať na** – vyber záznam (napr. miesto) a uvidíš len jeho a to, čo je s ním prepojené; [[1]] priamo prepojené, [[2]] aj ďalší krok. Vpravo **Pripojiť naraz**: vyber kategóriu (napr. Postavy), zaškrtni viacerých a prepoj ich jedným vzťahom (napr. *žije v*). Zamerať sa dá aj z bočného panela vybraného záznamu.",
      "[[Strom]] – z jedného koreňa (napr. krajina → postavy → ich viera a mágia).",
      "[[Rodokmeň]] – poskladá sa sám zo vzťahov *je otcom, je matkou, je synom, je dcérou, je súrodencom, je manželom / manželkou* (aj medzi božstvami). Vlastným vzťahom priradíš význam vpravo. [[Uložiť ako obrázok]].",
      "Farebné filtre skryjú kategórie, [[Popisy vzťahov]] a [[Minulé vzťahy]] zapínajú popisy a neaktuálne vzťahy. [[Spájať]] – klikni na dva záznamy a pomenuj vzťah.",
@@ -363,6 +373,15 @@ USAGE = {
      "**Upozornenia**: postava na dvoch miestach naraz, pred narodením alebo po smrti. [[Bez času]] ukáže, čo ešte čas nemá.",
      "[[Dej knihy]], [[Obnoviť]] a priblíženie +/–.",
    ]),
+   ("h3", "Rozvrhnúť – čas kapitolám ťahaním"),
+   ("fig", "plan", "Rozvrhnúť: kapitolu ťaháš na mesiac."),
+   ("ul", [
+     "[[Rozvrhnúť]] ukáže vľavo kapitoly a vpravo roky rozdelené na mesiace.",
+     "Kapitolu alebo scénu **pretiahni** na mesiac (alebo na riadok roka) – jej scény dostanú ten čas. Na mobile ťukni na kapitolu a potom na mesiac.",
+     "[[Len scénam bez času]] – scény, ktoré čas už majú, ostanú. [[Vrátiť krok]] vráti posledné zmeny.",
+     "Ceruzka ✎ pri kapitole – presné **od – do**; scény sa dajú **rozložiť postupne po mesiacoch** alebo dostať celé obdobie. [[Zrušiť čas]] čas odstráni.",
+     "Rozsah rokov si nastavíš hore ([[Roky od]] / do, [[+ ďalší rok]]).",
+   ]),
   ]},
   {"title": "Poznámky a nápady na scény", "toc": "lepiace papieriky, nápady, diktovanie", "blocks": [
    ("fig", "notes", "Lepiace poznámky."),
@@ -370,11 +389,16 @@ USAGE = {
      "[[Nová poznámka]] – papierik s kategóriou (Zapracovať, Nápad, Overiť / dohľadať, Opraviť, Otázka – alebo vlastné cez [[Kategórie]]).",
      "Poznámku priradíš ku kapitolám, scénám, **postavám a iným záznamom sveta**. Tabuľa sa dá filtrovať podľa kapitoly aj postavy.",
      "Fajka = vybavené; [[Skryť vybavené]].",
+     "[[Na papier]] – vytlač poznámky (aj nápady na scény) s políčkom na odškrtnutie a riadkami na dopisovanie, alebo ich ulož ako **TXT**. Vyberieš, ktoré (podľa filtra, otvorené, všetky), zoskupenie (podľa kategórie alebo kapitoly a postavy v poradí knihy) a počet riadkov. V okne tlače môžeš zvoliť aj Uložiť ako PDF.",
+     "Dvojitá šípka **zroluje** poznámku na pár riadkov (priradenia sa ukážu v jednom riadku); [[Zrolovať všetky]] / [[Rozrolovať všetky]] naraz – nástenka potom nerobí schodíky. Klik do textu ju rozroluje.",
+     "Ikona obrázka na papieriku pridá **obrázok alebo GIF**; môžeš ho aj pretiahnuť na poznámku alebo vložiť ({{Ctrl+V}}).",
    ]),
    ("h3", "Nápady na scény"),
    ("ul", [
      "Dlhšie koncepty mimo knihy: názov, text, druh (do budúcnosti / retrospektíva), stav, kapitola, postavy a miesta, čas deja.",
      "Jedným tlačidlom ho vložíš **do rukopisu ako scénu** – s textom, postavami, miestom a časom. Nápad ostane označený ako použitý.",
+     "**Odložené:** v inšpektore scény, kapitoly alebo časti [[Odložiť]] ju vyberie z knihy (nezmaže sa) do Poznámky → [[Odložené]]. Nie je v rukopise, počte slov ani v exporte; odkaz [[Odložené]] je aj dole pod štruktúrou rukopisu. Späť ju vrátiš na pôvodné miesto tlačidlom Vrátiť do rukopisu…; [[Presunúť medzi nápady]] z nej urobí nápad na scénu.",
+     "**Z rukopisu do nápadov:** v inšpektore scény, kapitoly alebo celej časti [[Presunúť do nápadov]]. Časť sa presunie s kapitolami (veľké nadpisy) aj scénami (malé nadpisy) a vrátiš ju cez [[Vrátiť do rukopisu ako časť…]]. Kapitola sa presunie celá – so scénami pod nadpismi – a nápad si pamätá, v ktorej časti bola. [[Vrátiť do rukopisu ako kapitolu…]] ju vráti na to isté miesto (alebo inam); scény si nechajú stav, postavy, čas deja aj prepojenia.",
      "Nápady k postave vidíš v jej karte, nápady ku kapitole v jej inšpektore.",
    ]),
    ("fig", "ideas", "Nápady na scény."),
@@ -397,6 +421,7 @@ USAGE = {
      ["Ostatné", "Markdown a záloha projektu (aj s obrázkami a verziami)"],
    ]),
    ("ul", [
+     "Keď máš vybraný priečinok na ukladanie, exporty sa na počítači aj v telefóne ukladajú do jeho podpriečinka `exporty` (bez neho sa ukáže okienko **Súbor je pripravený** s tlačidlami [[Stiahnuť]] a [[Uložiť ako…]]).",
      "**EPUB** pre čítačky (Kindle cez Send to Kindle, Kobo, PocketBook, Apple Books).",
      "**Prílohy knihy** – mapy a zoznam postáv na začiatok, rodokmeň a slovník na koniec.",
      "**Sadzba** – formát, písmo, riadkovanie, okraje, číslovanie kapitol, úvodzovky v exporte, oddeľovač scén, záhlavie, obsah. **Podrobná sadzba** a [[Uložiť ako šablónu]].",
@@ -405,15 +430,64 @@ USAGE = {
    ("fig", "export2", "Sadzba, úvodné strany a prílohy knihy."),
    ("warn", "Over si pokyny", "Požiadavky na rukopis sa medzi vydavateľstvami líšia. Šablóny pokrývajú bežné zvyklosti, konkrétne pokyny si vždy prečítaj."),
   ]},
+  {"title": "Promo – obrázky na sociálne siete", "toc": "úlovky, ilustrácie, karty, Canva", "blocks": [
+   ("lead", "Sekcia Promo pomáha robiť jednoduché obrázky a texty na Instagram a iné siete – bez grafického programu. Všetko ostáva u teba."),
+   ("h3", "Úlovky"),
+   ("ul", [
+     "V rukopise označ vetu alebo odsek a v okienku klikni na [[Na siete]] (pri krátkom výbere [[Uložiť na siete]]). Úryvok sa uloží aj s kapitolou; [[Na siete · spoiler]] ho rovno označí ako spoiler.",
+     "V Prome [[Pridať]] – vlastný text (nápad na príspevok, teaser, otázka) a voliteľne obrázok.",
+     "Pri úlovku: [[Do obrázka]], [[Kopírovať]], označiť [[Použité]] a [[Spoiler]]. Filtre Nepoužité / Použité / Citáty / Obrázky.",
+   ]),
+   ("h3", "Ilustrácie"),
+   ("ul", [
+     "**Ilustrácie knihy** – obálka, mapy, nálada knihy; nahraj, pretiahni alebo vlož ({{Ctrl+V}}).",
+     "**Ilustrácie kapitol** – [[Pridať ilustráciu ku kapitole…]] alebo v inšpektore kapitoly (Obrázky). Klik na ilustráciu ju dá do obrázka s názvom kapitoly.",
+   ]),
+   ("h3", "Obrázok na siete"),
+   ("table", ["Voľba", "Možnosti"], [
+     ["Typ", "Citát, Dnešné písanie, Mesiac (graf po dňoch, dni písania, séria), Míľnik, Ilustrácia"],
+     ["Formát", "Štvorec 1080×1080, Na výšku 1080×1350, Story 1080×1920"],
+     ["Pozadie", "štýl Pergamen, Nočný, Čistý, Kronika; vlastné dve farby a akcent; obrázok na pozadie so stmavením; vinetácia, rámik, hviezdy"],
+     ["Podpis", "vrstva s názvom knihy a tvojím účtom (účet nastavíš v Nastaveniach Prome)"],
+   ]),
+   ("ul", [
+     "[[Uložiť PNG]] (do priečinka `exporty`), [[Kopírovať obrázok]] do schránky, [[Kopírovať popis]] – text príspevku s tvojimi hashtagmi.",
+     "Pre Canvu: [[Len pozadie]] alebo [[Len text (priehľadné)]] – poskladáš si ich podľa seba.",
+   ]),
+   ("h3", "Úpravy obrázka – vrstvy"),
+   ("ul", [
+     "Každý text, linka, ornament, graf aj obrázok je **vrstva**. Klikni na ňu priamo na obrázku a **ťahaj** ju (myšou aj prstom); modrý bod vpravo dole mení veľkosť. Pri strede sa prichytí.",
+     "Pri vybranej vrstve meníš **text**, **písmo** (písmo štýlu, Literata, EB Garamond, Cormorant, Cinzel, Raleway), veľkosť, **B** / *I* / VEĽKÉ, zarovnanie, šírku, riadkovanie, rozostup, **farbu** a krytie.",
+     "Do textu môžeš vložiť čísla z Kronikára, napr. `{dnes}`, `{mesiac}`, `{spolu}`, `{ciel%}`, `{seria}`, `{kniha}`, `{ucet}` – vždy sa doplnia aktuálne.",
+     "**Moje pozadia** – [[Nahrať]] obrázok alebo [[Uložiť toto pozadie]]; ponúkajú sa pri každom obrázku, ★ = predvolené pre nové obrázky. Podpis dole vypneš v Nastaveniach Prome.",
+     "**Vodiace línie:** pri ťahaní sa vrstva prichytí okrajom alebo stredom k stredu obrázka, okrajom, tretinám a iným vrstvám (modrá čiara = obrázok, ružová = iná vrstva). {{Alt}} = bez prichytenia. Tlačidlá [[Zarovnať na obrázku]] ju dajú k okraju alebo na stred.",
+     "**Rozpracované obrázky** – každý upravený obrázok sa uloží ako koncept (názov, stav Rozpracované / Hotové / Zverejnené, dátum). Klik ho otvorí, ⧉ duplikuje, × zmaže. [[Nový obrázok]] začne odznova.",
+     "↶ ↷ alebo {{Ctrl+Z}} / {{Ctrl+Y}} – krok späť a dopredu.",
+     "**Plán:** pri koncepte nastav [[Zverejniť]] dátum; [[Kalendár]] ukáže mesiac a hore v Prome sa ukážu obrázky na dnes (aj meškajúce).",
+     "**Karusel:** [[Karusel – ďalšia snímka]] alebo [[Rozdeliť úryvok]] (dlhý úryvok na viac snímok s číslami strán). [[Uložiť PNG]] uloží všetky snímky.",
+     "**Moje šablóny:** [[Uložiť ako šablónu]] si zapamätá vzhľad; [[Použiť]] ho dá na iný obrázok rovnakého typu, ★ = predvolená pre nové.",
+     "[[Vrstvy]]: poradie ↑↓, skryť, duplikovať, zmazať; pridáš [[Text]], [[Obrázok]], [[Linka]], [[Ornament]]. Šípky posúvajú, {{Delete}} maže. [[Obnoviť šablónu]] začne odznova.",
+   ]),
+  ]},
   {"title": "Projekt a nastavenia", "toc": "jazyk, úvodzovky, ciele, štatistiky", "blocks": [
    ("fig", "stats", "Sekcia Projekt."),
    ("ul", [
      "**Motív** – podľa systému, svetlý alebo tmavý (pre každé zariadenie zvlášť).",
+     "**Pokračovať, kde som skončila** – pri spustení sa otvorí posledná kniha na tej istej scéne a s kurzorom tam, kde si písala (aj po reštarte; pamätá si to každé zariadenie zvlášť). Ak si naposledy odišla na úvodnú obrazovku, začne sa na nej. Vypneš to v Projekte.",
      "**Jazyk aplikácie** – slovenčina alebo angličtina. Mení len texty aplikácie, nie tvoj rukopis ani to, čo si napísala.",
      "**Úvodzovky pri písaní** a [[Prepísať úvodzovky v celom rukopise na…]]",
      "**Ciele** – celkový počet slov a slov denne.",
      "**Štatistiky** – slová, normostrany, scény, záznamy, prepojenia, graf písania za 30 dní, **písacie šprinty**.",
      "[[Stiahnuť zálohu]] – celý projekt ako `.json` aj s obrázkami.",
+   ]),
+   ("h3", "AI pomocník (voliteľný)"),
+   ("ul", [
+     "Predvolene **vypnutý** – bez neho nie je v Kronikári žiadne AI tlačidlo a nikam nič neodchádza. Zapneš ho v Projekte: [[Zapnúť AI pomocníka]].",
+     "**Poskytovateľ:** Claude, Gemini, OpenAI (vlastný API kľúč, platí sa podľa spotreby) alebo **lokálny model na tvojom PC** – Ollama, LM Studio alebo iný OpenAI-kompatibilný server; [[Načítať modely]] ukáže modely, ktoré máš nainštalované (Gemma, Llama, Qwen…).",
+     "Kľúč ostane **len v danom zariadení** – nie v priečinku knihy, synchronizácii ani zálohe. [[Odpojiť]] ho zmaže. [[Vyskúšať spojenie]] overí, že všetko funguje.",
+     "Trénovanie: cez API ho Anthropic ani OpenAI (predvolene) nepoužívajú; **Gemini len s platenou úrovňou API** (bezplatný kľúč – Google môže text použiť; predplatné aplikácie Gemini nestačí). Lokálny model nič neposiela von.",
+     "**Svet → AI: z rukopisu** – vyberieš kapitoly a kategórie, AI navrhne údaje do kariet (s citátom a kapitolou) aj nové záznamy. Zapíše sa len to, čo odškrtneš; nezhody s kartou sú červené a vypnuté.",
+     "Spotreba za mesiac a voliteľný **mesačný limit** tokenov sú v nastaveniach.",
    ]),
   ]},
   {"title": "Na mobile", "toc": "rozdiely v telefóne", "blocks": [
